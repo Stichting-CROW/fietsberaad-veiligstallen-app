@@ -122,6 +122,13 @@ const TestIndexPage: React.FC = () => {
           {hasFietsberaadSuperadmin && (
             <>
               <Button
+                onClick={() => handleNavigate('/test/overdracht')}
+                className="py-6 px-8 text-center w-full"
+                style={{ backgroundColor: '#3B82F6' }}
+              >
+                overdracht
+              </Button>
+              <Button
                 onClick={() => handleNavigate('/test/fms-api-compare')}
                 className="py-6 px-8 text-center w-full"
                 style={{ backgroundColor: '#3B82F6' }}
