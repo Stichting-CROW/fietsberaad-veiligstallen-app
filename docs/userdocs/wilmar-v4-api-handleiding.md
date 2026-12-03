@@ -64,13 +64,13 @@ Migratieoverzicht: `{basis-URL}/test/fms-api-docs-migrate-v2` en `…/fms-api-do
 | `POST …/idcodes/{idtype}/{idcode}/balance`                   | zelfde (saldo opwaarderen)              |
 | `GET …/idcodes/{idtype}/{idcode}/balance`, `GET …/balances`  | zelfde (saldo lezen)                    |
 | `POST …/idcodes/{idtype}/{idcode}` (koppelpas)               | zelfde; de sectie-variant `…/sections/{sec}/idcodes/…` werkt ook |
-| `GET …/subscriptions`, `POST …/subscriptions/{id}`           | zelfde (lezen, pas koppelen)            |
+| `GET …/subscriptions`, `POST …/subscriptions/{id}`           | zelfde (lezen, pas koppelen op id)      |
+| `POST /v2/subscribe`                                         | `POST …/subscriptions/link`             |
 | `GET …/bikeupdates`                                          | zelfde                                  |
 | `POST /v2/uploadJsonTransaction(s)` of `POST …/transactions` | **410** — gebruik `managedtransactions` |
 | `POST …/subscriptions` (abonnement verkopen)                 | **410** — alleen via de website         |
 
-
-
+Een gescande penning koppel je met `POST …/locations/{locationid}/subscriptions/link` en body `{ "barcode", "idcode" }`. `barcode` is de penning, `idcode` de sleutelhanger. Staat die barcode op een abonnement van deze stalling, dan koppelt de API de sleutelhanger daaraan en geeft `subscriptionid` terug. Bestaat de barcode niet, dan geldt de scan als tijdelijke pas en loopt koppelpas. `idtype` is het type van de sleutelhanger en staat standaard op `0`. `GET …/subscriptions` geeft geen `subscriptionid`. Een id dat je al hebt, stuur je nog naar `POST …/subscriptions/{subscriptionid}`.
 
 ## Check-in / check-out
 
@@ -81,16 +81,28 @@ Ook zonder sectie in de URL: `POST …/locations/9933_001/managedtransactions` (
 Enkel record: `{ "managedtransaction": { … } }`  
 Batch: `{ "managedtransactions": [ … ] }` (max 500). Eerst worden alle items gecontroleerd; is er één fout, dan gaat niets de wachtrij in. Komt hetzelfde `externaltransactionid` twee keer voor in één batch, dan telt het laatste item.
 
-Verplicht: `externaltransactionid` (max 100 tekens), `idcode`, `checkindate`.  
+Verplicht: `externaltransactionid` (max 100 tekens), `idcode`, `checkindate`.
+
+`checkindate` en `checkoutdate` zijn een UTC-tijdstip met `Z`, of een kloktijd met offset. `2026-08-24T08:00:00Z` en `2026-08-24T10:00:00+02:00` zijn hetzelfde moment. Een tijd zonder zone, zoals `2026-08-24T10:00:00`, wordt afgewezen. In de zomer is de offset `+02:00`, in de winter `+01:00`.  
 `checkintype` en `checkouttype`: `user`, `controle`, `system`, `sync` of `reservation`. Standaard `user`.
+
+`idcode` is het pasnummer. De API vergelijkt het teken voor teken met het opgeslagen nummer. Voorloopnullen horen erbij: `000000002008` en `2008` zijn twee passen. Diezelfde schrijfwijze geldt voor saldo (`GET` en `POST …/idcodes/{idtype}/{idcode}/balance`), fiets koppelen (`POST …/bike`), koppelpas, het `idcode`-veld van een abonnement en `idcode` in een bezettingslijst. Antwoorden geven het nummer terug zoals het is opgeslagen.
 
 Bij check-out (`checkoutdate` gevuld):
 
 - `checkoutdate` mag niet vóór `checkindate` liggen.
 - Zonder `stallingsduur` rekent de API de minuten tussen check-in en check-out uit.
-- Zonder `stallingskosten` wordt het `0`.
+- Zonder `stallingskosten` wordt het `0` bij een nieuw bezoek. Bij een bestaand bezoek blijft het opgeslagen totaal staan.
+- `amountpaid` is het totaal dat in de stalling is betaald, pin of contant. `paymenttypeid` is `1` voor die betaling en `2` voor een kwijtschelding. Standaard `1`.
+- Bij een uitcheck door de staller (`checkouttype` `user`, klanttype `1`) gaat het verschil in `stallingskosten` van de pas af en het verschil in `amountpaid` erbij. Een herhaalde post met dezelfde bedragen boekt niets. Controle, system, sync en reservation, en klanttype 2 en 3, wijzigen het tegoed niet.
 
-Zelfde `externaltransactionid` bij check-out = update van dezelfde transactie. Een correctie met dat id moet binnen 18 maanden na de check-out binnen zijn. Daarna is de transactie opgeruimd en telt hetzelfde id als een nieuw bezoek.
+Zelfde `externaltransactionid` binnen dezelfde stalling werkt het bestaande bezoek bij.
+
+Een uitcheck die eerder binnenkomt dan de incheck wordt als gesloten bezoek opgeslagen. Een latere post zonder `checkoutdate` zet dat bezoek niet weer open. De uitchecktijd, de kosten en `amountpaid` blijven staan en het tegoed wordt niet teruggestort. De archiefregel blijft staan; wijzigt de inchecktijd, dan wordt die regel bijgewerkt. Incheckvelden uit die latere post mogen nog wel wijzigen, zoals de inchecktijd, `checkintype` en `bikeid_in`.
+
+Een post die wel een `checkoutdate` meestuurt, blijft een gewone correctie. Weggelaten bedragen blijven het laatst opgeslagen totaal. Alleen een meegestuurd nieuw bedrag wordt bijgeboekt.
+
+Een correctie met dat id moet binnen 18 maanden na de check-out binnen zijn. Daarna is de transactie opgeruimd en telt hetzelfde id als een nieuw bezoek.
 
 ### Voorbeelden
 
@@ -113,7 +125,7 @@ curl -sS -u 'api-test:skm*A&oc871*' \
       "externaltransactionid": "WILMAR-TEST-001",
       "idcode": "PASS-001",
       "idtype": 0,
-      "checkindate": "2026-08-24T10:00:00",
+      "checkindate": "2026-08-24T10:00:00+02:00",
       "checkintype": "user",
       "bikeid_in": "SIM-BIKE-001",
       "biketypeid": 1,
@@ -134,9 +146,9 @@ curl -sS -u 'api-test:skm*A&oc871*' \
       "externaltransactionid": "WILMAR-TEST-001",
       "idcode": "PASS-001",
       "idtype": 0,
-      "checkindate": "2026-08-24T10:00:00",
+      "checkindate": "2026-08-24T10:00:00+02:00",
       "checkintype": "user",
-      "checkoutdate": "2026-08-24T12:30:00",
+      "checkoutdate": "2026-08-24T12:30:00+02:00",
       "checkouttype": "user",
       "bikeid_out": "SIM-BIKE-001",
       "biketypeid": 1,
@@ -154,7 +166,7 @@ Writes gaan eerst in een wachtrij en worden kort daarna verwerkt. Even wachten v
 
 `POST …/sections/9933_001_1/occupation` met `{ "data": { … } }`. `data.bikes` of `data.occupation` is verplicht. Alleen `data.managedtransactions` geeft 400.
 
-- `data.bikes` — lijst van fietsen die bij een controle in de sectie stonden. Wordt opgeslagen als controlemoment en maakt zelf geen transacties.
+- `data.bikes` — lijst van fietsen die bij een controle in de sectie stonden. Wordt opgeslagen als controlemoment en maakt zelf geen transacties. Het antwoord bevat `opentransactionids`: de `externaltransactionid`s van bezoeken die in deze sectie nog open staan, ook als de bijbehorende post nog in de wachtrij staat. Die lijst laat zien wanneer de lokale database en VeiligStallen niet meer dezelfde waarheid bevatten. Een id dat de stalling niet kent, bijvoorbeeld na een teruggezette backup, handelt de stalling alsnog af. VeiligStallen sluit die bezoeken niet. Een checkout stuur je zelf in `managedtransactions`, met dit id en jullie eigen tijden en bedragen. Een bezoek dat al gesloten is, komt niet terug op de lijst.
 - `data.managedtransactions` — afwijkingen bij die controle (max 2500). Alleen samen met `data.bikes` en/of `data.occupation`.
 - `data.occupation` — het bezettingsgetal voor het scherm. Wordt opgeslagen met je inlognaam als bron. Staat de bron bezettingsdata van de stalling op `FMS`, dan houdt VeiligStallen de bezetting ook zelf bij uit de managed transacties: +1 bij een nieuw open bezoek, −1 bij het afsluiten, ook bij `controle` en `sync`. Een meegestuurd bezettingsgetal overschrijft die telling.
 

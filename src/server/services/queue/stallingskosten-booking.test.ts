@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { moneyDelta, sectionDisplayName, stallingFeeCopy, vatIncluded } from "./stallingskosten-booking";
+import {
+  financialTransactionDate,
+  moneyDelta,
+  paymentCopy,
+  sectionDisplayName,
+  stallingFeeCopy,
+  vatIncluded,
+} from "./stallingskosten-booking";
 
 const utrecht = {
   sectionCount: 1,
@@ -59,8 +66,42 @@ test("a locker fee names the kluis and skips the bike type", () => {
   assert.equal(copy.description, "Stalling in kluis kluis 12 te Utrecht");
 });
 
+test("a pin payment is betaling in stalling", () => {
+  const copy = paymentCopy(1, 3, "Utrecht");
+  assert.equal(copy.code, "betaling in stalling");
+  assert.equal(copy.paidTo, true);
+});
+
+test("a lower pin is restitutie in stalling", () => {
+  const copy = paymentCopy(1, -3, "Utrecht");
+  assert.equal(copy.code, "restitutie in stalling");
+  assert.equal(copy.paidBy, true);
+});
+
+test("payment type 2 is a waiver", () => {
+  const copy = paymentCopy(2, 3, "Utrecht");
+  assert.equal(copy.code, "afwaardering in stalling");
+  assert.equal(copy.sourceTarget, true);
+});
+
 test("a lower total is a correction", () => {
   const copy = stallingFeeCopy(-1.95, "Bromfietsen", "bewaakt", "Utrecht Laag Catharijne te Utrecht");
   assert.equal(copy.code, "Afwaardering in stalling");
   assert.equal(copy.description, "Correctie betaling stalling in Utrecht Laag Catharijne te Utrecht");
+});
+
+test("a first booking keeps the visit time and a mutation uses the booking time", () => {
+  const checkout = new Date("2026-12-02T15:56:00.000Z");
+  const bookedAt = new Date("2026-12-02T16:49:00.000Z");
+  assert.equal(financialTransactionDate(checkout, false, bookedAt).toISOString(), checkout.toISOString());
+  assert.equal(financialTransactionDate(checkout, true, bookedAt).toISOString(), bookedAt.toISOString());
+});
+
+test("a later payment says it mutates the existing stalling transaction", () => {
+  const copy = paymentCopy(1, 1.5, "API Betaalde Stalling", true);
+  assert.equal(copy.code, "betaling in stalling");
+  assert.equal(
+    copy.description,
+    "Mutatie op bestaande stallingstransactie: Betaling in API Betaalde Stalling"
+  );
 });

@@ -4,6 +4,7 @@
  */
 
 import { prisma } from "~/server/db";
+import { parseApiInstant } from "./api-datetime";
 import {
   managedOccupationDeltas,
   managedVisitFromPayload,
@@ -70,9 +71,7 @@ function wachtrijTransactionDate(explicit?: string): Date {
 
 function parseDate(val: string | undefined): Date {
   if (!val) return wachtrijTransactionDate();
-  const d = new Date(val);
-  if (isNaN(d.getTime())) return wachtrijTransactionDate();
-  return d;
+  return parseApiInstant(val);
 }
 
 function toDecimal(val: number | string | undefined): number | null {

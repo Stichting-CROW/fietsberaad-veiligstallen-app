@@ -91,8 +91,8 @@
 //     SubscriptiontypeID Int
 //     BikeTypeID         Int
 
-//     abonnementsvorm abonnementsvormen @relation(fields: [BikeTypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_av")
-//     fietstype       fietstypen        @relation(fields: [SubscriptiontypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_ft")
+//     abonnementsvorm abonnementsvormen @relation(fields: [SubscriptiontypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_av")
+//     fietstype       fietstypen        @relation(fields: [BikeTypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_ft")
 
 //     @@unique([SubscriptiontypeID, BikeTypeID], map: "prismaID")
 // }

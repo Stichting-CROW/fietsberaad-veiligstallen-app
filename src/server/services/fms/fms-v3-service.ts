@@ -44,7 +44,7 @@ function mysqlBitIsTrue(v: unknown): boolean {
   if (v === true) return true;
   if (v === false || v == null) return false;
   if (typeof v === "number") return v !== 0;
-  if (typeof v === "bigint") return v !== 0n;
+  if (typeof v === "bigint") return v !== BigInt(0);
   if (typeof Buffer !== "undefined" && Buffer.isBuffer(v)) return v.length > 0 && (v[0] ?? 0) === 1;
   if (v instanceof Uint8Array) return v.length > 0 && (v[0] ?? 0) === 1;
   return false;
@@ -1541,7 +1541,7 @@ export async function getPlaces(
     const datelaststatusupdate =
       p.dateLastStatusUpdate != null
         ? p.dateLastStatusUpdate instanceof Date
-          ? p.dateLastStatusUpdate.toISOString().slice(0, 19)
+          ? p.dateLastStatusUpdate.toISOString()
           : String(p.dateLastStatusUpdate).slice(0, 19)
         : undefined;
     // ColdFusion BaseRestService.getPlace: id, name, datelaststatusupdate (only when IsDate), statuscode - key order must match
@@ -1591,7 +1591,7 @@ export async function getPlace(
   const datelaststatusupdate =
     p.dateLastStatusUpdate != null
       ? p.dateLastStatusUpdate instanceof Date
-        ? p.dateLastStatusUpdate.toISOString().slice(0, 19)
+        ? p.dateLastStatusUpdate.toISOString()
         : String(p.dateLastStatusUpdate).slice(0, 19)
       : undefined;
   // ColdFusion key order: id, name, datelaststatusupdate (when set), statuscode
@@ -1656,7 +1656,7 @@ async function getPlacesBySectieId(
     const datelaststatusupdate =
       p.dateLastStatusUpdate != null
         ? p.dateLastStatusUpdate instanceof Date
-          ? p.dateLastStatusUpdate.toISOString().slice(0, 19)
+          ? p.dateLastStatusUpdate.toISOString()
           : String(p.dateLastStatusUpdate).slice(0, 19)
         : undefined;
     const place: PlaceSummary = {

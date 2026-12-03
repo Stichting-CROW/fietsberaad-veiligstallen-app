@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { prisma as defaultPrisma } from "~/server/db";
 import { updateRowsById } from "./batch-sql";
+import { paymentCopy } from "./stallingskosten-booking";
 
 /** UUID without hyphens (32 chars) for VarChar(35) columns. */
 function shortUUID(): string {
@@ -274,6 +275,13 @@ export async function addSaldoObject(
     },
   });
 
+  const stalling = await prisma.fietsenstallingen.findFirst({
+    where: { StallingsID: bikeparkID },
+    select: { Title: true, ExploitantID: true },
+  });
+  const copy = paymentCopy(paymentTypeID, amount, stalling?.Title ?? bikeparkID);
+  const party = stalling?.ExploitantID ?? null;
+
   await ftModel.create({
     data: {
       ID: shortUUID(),
@@ -283,8 +291,12 @@ export async function addSaldoObject(
       siteID,
       bikeparkID,
       paymentMethod: paymentTypeID === 1 ? "betaald" : "kwijtschelding",
-      code: `saldo_${paymentTypeID}`,
-      status: "completed",
+      code: copy.code,
+      description: copy.description,
+      status: "ok",
+      ...(copy.paidTo && party ? { paidToSiteID: party } : {}),
+      ...(copy.paidBy && party ? { paidBySiteID: party } : {}),
+      ...(copy.sourceTarget && party ? { sourceSiteID: party, targetSiteID: party } : {}),
     },
   });
 }

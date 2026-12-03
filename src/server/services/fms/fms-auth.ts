@@ -86,27 +86,33 @@ export async function validateFmsAuth(
     contact.ID
   );
 
-  if (permits.length === 0) return { ok: false, status: 401 };
-
-  const permitSet = new Set<string>();
-  for (const p of permits) {
-    if (!p.permit) continue;
-    for (const part of p.permit.split(",").map((s) => s.trim()).filter(Boolean)) {
-      permitSet.add(part);
-    }
-  }
-  if (bikeparkID) {
-    const hasAccess = permits.some(
-      (p) => p.bikeparkID === bikeparkID || p.bikeparkID === null
-    );
-    if (!hasAccess) return { ok: false, status: 401 };
-  }
+  const scoped = permitsForBikepark(permits, bikeparkID);
+  if (!scoped) return { ok: false, status: 401 };
 
   return {
     ok: true,
     urlName: username,
-    permits: Array.from(permitSet),
+    permits: scoped,
   };
+}
+
+/**
+ * Permits that apply to one stalling. A gemeente-wide permit arrives as one row per stalling
+ * of that gemeente. Without a bikeparkID every row counts. Null means no access.
+ */
+export function permitsForBikepark(
+  rows: { permit: string | null; bikeparkID: string | null }[],
+  bikeparkID?: string
+): string[] | null {
+  const applicable = bikeparkID ? rows.filter((row) => row.bikeparkID === bikeparkID) : rows;
+  if (applicable.length === 0) return null;
+  const permitSet = new Set<string>();
+  for (const row of applicable) {
+    for (const part of expandPermitString(row.permit)) {
+      permitSet.add(part);
+    }
+  }
+  return Array.from(permitSet);
 }
 
 export function hasPermit(permits: string[], required: string): boolean {
