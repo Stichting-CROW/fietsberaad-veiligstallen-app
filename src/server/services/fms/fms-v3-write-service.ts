@@ -6,7 +6,7 @@ import { prisma } from "~/server/db";
 import { getBikeparkByExternalID } from "../queue/bikepark-service";
 import { passTopAccountId } from "../queue/account-service";
 import { takeOverSystemAccount } from "~/modules/citizen-accounts/service";
-import { addSubscription, subscribe } from "./subscription-service";
+import { addSubscription, resolveSubscriptionScan, subscribe } from "./subscription-service";
 import { isAllowedToUse, updateLocker } from "./fms-locker-service";
 import { reportOccupationData } from "./report-occupation-service";
 import {
@@ -22,7 +22,9 @@ import {
 } from "../queue/managed-transaction-service";
 import { assertLocationInCity } from "./fms-v3-protected-reads";
 import { passtype2integer, passtype2string } from "./fms-idtypes";
+import { loadOpenExternalTransactionIds } from "./open-transaction-ids";
 import { logFmsCall } from "./webservice-log";
+import { instantToDbDateTime, parseApiInstant, parseApiInstantOrNow } from "./api-datetime";
 import {
   ARCHIEF_SOURCE_V3_COMPLETED,
   writeTransactiesArchiefFromManaged,
@@ -34,9 +36,16 @@ export type FmsOkResult = {
   id?: number;
   ids?: number[];
   subscriptionid?: number;
+  /** External ids still open in the section. Only set on POST …/occupation. */
+  opentransactionids?: string[];
 };
 
-export function okResult(extra?: { id?: number; ids?: number[]; subscriptionid?: number }): FmsOkResult {
+export function okResult(extra?: {
+  id?: number;
+  ids?: number[];
+  subscriptionid?: number;
+  opentransactionids?: string[];
+}): FmsOkResult {
   return { message: "OK", status: 1, ...extra };
 }
 
@@ -51,9 +60,8 @@ export function errorResult(message: string): FmsOkResult {
 }
 
 function parseDate(val: unknown): Date {
-  if (val == null) return new Date();
-  const d = new Date(String(val));
-  return Number.isNaN(d.getTime()) ? new Date() : d;
+  const instant = val == null || String(val).trim() === "" ? new Date() : parseApiInstant(val);
+  return instantToDbDateTime(instant);
 }
 
 // KEEP FOR REFERENCE — used by commented-out uploadTransactionV3.
@@ -129,6 +137,18 @@ function mapV3ManagedTransaction(raw: Record<string, unknown>): ManagedTransacti
           : null,
     stallingsduur: raw.stallingsduur != null ? Number(raw.stallingsduur) : null,
     stallingskosten: raw.stallingskosten as number | string | null | undefined,
+    amountpaid:
+      raw.amountpaid != null
+        ? (raw.amountpaid as number | string)
+        : raw.amountPaid != null
+          ? (raw.amountPaid as number | string)
+          : undefined,
+    paymenttypeid:
+      raw.paymenttypeid != null
+        ? Number(raw.paymenttypeid)
+        : raw.paymentTypeID != null
+          ? Number(raw.paymentTypeID)
+          : undefined,
     sectionid_checkin:
       raw.sectionid_checkin != null
         ? String(raw.sectionid_checkin)
@@ -399,6 +419,56 @@ export async function subscribeV3(
   return { message: result.message, status: result.status };
 }
 
+/**
+ * v2 subscribe: barcodeSubscription + passID.
+ * A penning that is abonnementen.barcode (or a numeric subscription id at this stalling)
+ * links that subscription. Otherwise the scan is a temporary pass and koppelpas runs.
+ */
+export async function subscribeByScanV3(
+  citycode: string,
+  locationid: string,
+  body: Record<string, unknown>
+): Promise<FmsOkResult> {
+  await assertLocationInCity(locationid, citycode);
+  const barcode = String(body.barcode ?? body.barcodeSubscription ?? "").trim();
+  const idcode = String(body.idcode ?? body.passID ?? "").trim();
+  if (!barcode || !idcode) {
+    return errorResult("barcode and idcode required");
+  }
+  const idtype = body.idtype != null ? Number(body.idtype) : 0;
+  if (!Number.isInteger(idtype)) {
+    return errorResult("Invalid idtype");
+  }
+
+  const resolved = await resolveSubscriptionScan(locationid, barcode);
+  if (resolved.status === 0) {
+    return { message: resolved.message, status: 0 };
+  }
+
+  if (resolved.plan.kind === "subscription") {
+    const result = await subscribe(locationid, {
+      subscriptionID: resolved.plan.subscriptionID,
+      passID: idcode,
+      idtype,
+    });
+    void logFmsCall(
+      "subscribe",
+      locationid,
+      `barcode=${barcode} subscription=${resolved.plan.subscriptionID} passID=${idcode}`
+    );
+    return {
+      message: result.message,
+      status: result.status,
+      subscriptionid: result.status === 1 ? resolved.plan.subscriptionID : undefined,
+    };
+  }
+
+  return koppelpasV3(citycode, locationid, resolved.plan.idtype, resolved.plan.idcode, {
+    idtype,
+    idcode,
+  });
+}
+
 export async function addSaldoV3(
   citycode: string,
   locationid: string,
@@ -417,7 +487,7 @@ export async function addSaldoV3(
     idtype,
     amount,
     paymentTypeID: Number(body.paymenttypeid ?? body.paymentTypeID ?? 1),
-    transactionDate: String(body.transactiondate ?? body.transactionDate ?? new Date().toISOString()),
+    transactionDate: parseApiInstantOrNow(body.transactiondate ?? body.transactionDate).toISOString(),
   });
   void logFmsCall("addSaldo", locationid, `${idcode} amount=${amount} id=${result.id}`);
   return okResult({ id: result.id });
@@ -443,7 +513,7 @@ export async function saveBikeV3(
     biketypeID: body.biketypeid != null ? Number(body.biketypeid) : undefined,
     transactionDate:
       body.transactiondate != null || body.transactionDate != null
-        ? String(body.transactiondate ?? body.transactionDate)
+        ? parseApiInstant(body.transactiondate ?? body.transactionDate).toISOString()
         : undefined,
   });
   void logFmsCall("saveBike", locationid, `${idcode} bike=${barcode} id=${result.id}`);
@@ -587,15 +657,15 @@ export async function syncSectorV3(
   data: Record<string, unknown>
 ): Promise<FmsOkResult> {
   const bikes = (data.bikes as Array<Record<string, unknown>>) ?? [];
-  const transactionDate = String(
-    data.transactiondate ?? data.transactionDate ?? new Date().toISOString()
-  );
+  const transactionDate = parseApiInstantOrNow(data.transactiondate ?? data.transactionDate).toISOString();
   const mapped = bikes.map((b) => ({
     idcode: b.idcode != null ? String(b.idcode) : undefined,
     bikeid: b.bikeid != null ? String(b.bikeid) : undefined,
     idtype: b.idtype != null ? Number(b.idtype) : undefined,
     transactiondate:
-      b.transactiondate != null ? String(b.transactiondate) : undefined,
+      b.transactiondate != null && String(b.transactiondate).trim() !== ""
+        ? parseApiInstant(b.transactiondate).toISOString()
+        : undefined,
   }));
   const result = await addSyncToWachtrij({
     bikes: mapped,
@@ -667,7 +737,8 @@ export async function occupationAndSyncV3(
     const occupation = await setOccupationV3(locationid, sectionid, data, login);
     last = okResult({ id: occupation.id ?? last.id, ids: last.ids });
   }
-  return last;
+  const opentransactionids = await loadOpenExternalTransactionIds(locationid, sectionid);
+  return okResult({ id: last.id, ids: last.ids, opentransactionids });
 }
 
 /**

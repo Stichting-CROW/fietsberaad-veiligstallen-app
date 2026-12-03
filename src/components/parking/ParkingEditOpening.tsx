@@ -43,6 +43,14 @@ const getDichtTimeKey = (day: DayPrefix): keyof OpeningDetailsType => {
 
 type RadioOption = "open24" | "gesloten" | "onbekend" | "times";
 
+// Select after mouseup. The browser places the caret on mouseup, after
+// focus, so selecting in onFocus is undone and the next digit is appended
+// to the current hour. Values above 23 or 59 are then rejected.
+const selectTimeField = (event: React.MouseEvent<HTMLInputElement>) => {
+  const input = event.currentTarget;
+  requestAnimationFrame(() => input.select());
+};
+
 const formatOpeningTimesForEdit = (
   parkingdata: OpeningDetailsType,
   isNS: boolean,
@@ -115,6 +123,7 @@ const formatOpeningTimesForEdit = (
                 value={hoursopen}
                 style={{ width: '80px', borderRadius: '10px 0 0 10px', textAlign: 'right' }}
                 onChange={handlerChange(day, true, true)}
+                onMouseUp={selectTimeField}
                 disabled={!canEditAllFields && !canEditLimitedFields || !specifytimes}
               />
               <FormInput
@@ -122,6 +131,7 @@ const formatOpeningTimesForEdit = (
                 value={minutesopen}
                 style={{ width: '80px', borderRadius: '0 10px 10px 0' }}
                 onChange={handlerChange(day, true, false)}
+                onMouseUp={selectTimeField}
                 disabled={!canEditAllFields && !canEditLimitedFields || !specifytimes}
               />
             <span className="mx-2">t/m</span>
@@ -131,6 +141,7 @@ const formatOpeningTimesForEdit = (
                 size={4}
                 style={{ width: '80px', borderRadius: '10px 0 0 10px', textAlign: 'right' }}
                 onChange={handlerChange(day, false, true)}
+                onMouseUp={selectTimeField}
                 disabled={!canEditAllFields && !canEditLimitedFields || !specifytimes}
               />
               <FormInput
@@ -139,6 +150,7 @@ const formatOpeningTimesForEdit = (
                 size={4}
                 style={{ width: '80px', borderRadius: '0 10px 10px 0' }}
                 onChange={handlerChange(day, false, false)}
+                onMouseUp={selectTimeField}
                 disabled={!canEditAllFields && !canEditLimitedFields || !specifytimes}
               />
           </FormRadio>

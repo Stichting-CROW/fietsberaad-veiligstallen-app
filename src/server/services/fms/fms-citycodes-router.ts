@@ -13,8 +13,9 @@ import {
   parseBasicAuth,
   validateFmsAuth,
 } from "~/server/services/fms/fms-auth";
-import { assertFmsWriteApiEnabled } from "~/server/services/fms/fms-write-policy";
+import { assertFmsWriteApiEnabled, isPassHistoryEnabled } from "~/server/services/fms/fms-write-policy";
 import { parseFieldsQuery } from "~/server/services/fms/fms-v3-fields";
+import { parseApiInstant } from "~/server/services/fms/api-datetime";
 
 function setCors(res: NextApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -55,6 +56,21 @@ async function requireV3Auth(
   return true;
 }
 
+/** Location must be active and belong to the citycode in the path. Sends 404 otherwise. */
+async function requireLocationInCity(
+  res: NextApiResponse,
+  locationid: string,
+  citycode: string
+): Promise<boolean> {
+  try {
+    await v3Protected.assertLocationInCity(locationid, citycode);
+    return true;
+  } catch (error) {
+    res.status(404).json({ message: error instanceof Error ? error.message : "Stalling niet gevonden", status: 0 });
+    return false;
+  }
+}
+
 function parseBody(req: NextApiRequest): Record<string, unknown> {
   if (typeof req.body === "string") {
     try {
@@ -68,10 +84,7 @@ function parseBody(req: NextApiRequest): Record<string, unknown> {
 
 function parseFromQuery(fromParam: string | string[] | undefined): Date {
   const raw = Array.isArray(fromParam) ? fromParam[0] : fromParam;
-  if (raw) {
-    const d = new Date(raw);
-    if (!Number.isNaN(d.getTime())) return d;
-  }
+  if (raw != null && raw.trim() !== "") return parseApiInstant(raw);
   const d = new Date();
   d.setHours(d.getHours() - 1);
   return d;
@@ -113,20 +126,27 @@ async function handleGet(
 
     if (subPath2 === "balances") {
       if (!(await requireV3Auth(req, res, locationid, "operator"))) return;
+      if (!(await requireLocationInCity(res, locationid, citycode))) return;
       res.status(200).json(await v3Protected.getBalances(citycode));
       return;
     }
 
     if (subPath2 === "subscriptions") {
       if (!(await requireV3Auth(req, res, locationid, "operator"))) return;
-      await v3Protected.assertLocationInCity(locationid, citycode);
+      if (!(await requireLocationInCity(res, locationid, citycode))) return;
       res.status(200).json(await v3Protected.getSubscriptions(locationid));
       return;
     }
 
     if (subPath2 === "bikeupdates") {
       if (!(await requireV3Auth(req, res, locationid, "operator,dataprovider.type1"))) return;
-      const from = parseFromQuery(req.query.from);
+      let from: Date;
+      try {
+        from = parseFromQuery(req.query.from);
+      } catch (error) {
+        res.status(400).json({ message: error instanceof Error ? error.message : "Invalid from", status: 0 });
+        return;
+      }
       res.status(200).json(
         await v3Protected.getBikeUpdatesV3(citycode, locationid, from)
       );
@@ -136,7 +156,7 @@ async function handleGet(
     // GET …/bikes — V2 getJsonBikes (barcoderegister). No V3 twin.
     if (subPath2 === "bikes") {
       if (!(await requireV3Auth(req, res, locationid, "operator"))) return;
-      await v3Protected.assertLocationInCity(locationid, citycode);
+      if (!(await requireLocationInCity(res, locationid, citycode))) return;
       const bikes = await getBikes(locationid);
       res.status(200).json(
         [...bikes]
@@ -153,7 +173,24 @@ async function handleGet(
         res.status(400).json({ message: "Invalid idtype", status: 0 });
         return;
       }
+      if (!(await requireLocationInCity(res, locationid, citycode))) return;
       res.status(200).json(await v3Protected.getBalance(citycode, idtype, path[5]!));
+      return;
+    }
+
+    if (subPath2 === "idcodes" && path[4] != null && path[5] != null && path[6] === "history") {
+      if (!isPassHistoryEnabled()) {
+        res.status(404).json({ message: "Not found", status: 0 });
+        return;
+      }
+      if (!(await requireV3Auth(req, res, locationid, "operator"))) return;
+      const idtype = parseInt(path[4]!, 10);
+      if (Number.isNaN(idtype)) {
+        res.status(400).json({ message: "Invalid idtype", status: 0 });
+        return;
+      }
+      if (!(await requireLocationInCity(res, locationid, citycode))) return;
+      res.status(200).json(await v3Protected.getPassHistory(citycode, idtype, path[5]!));
       return;
     }
 
@@ -269,6 +306,16 @@ async function handleWrite(
       if (!(await requireV3Auth(req, res, locationid, "operator,dataprovider.type2"))) return;
       const subscription = (body.subscription ?? body) as Record<string, unknown>;
       const result = await v3Write.addSubscriptionV3(citycode, locationid, subscription);
+      res.status(200).json(result);
+      return;
+    }
+
+    // POST …/locations/{id}/subscriptions/link (v2 subscribe: penning barcode + sleutelhanger)
+    if (path[3] === "subscriptions" && path[4] === "link" && !path[5]) {
+      if (method !== "POST") return methodNotAllowed(res, method);
+      if (!(await requireV3Auth(req, res, locationid, "operator,dataprovider.type2"))) return;
+      const payload = (body.subscription ?? body) as Record<string, unknown>;
+      const result = await v3Write.subscribeByScanV3(citycode, locationid, payload);
       res.status(200).json(result);
       return;
     }

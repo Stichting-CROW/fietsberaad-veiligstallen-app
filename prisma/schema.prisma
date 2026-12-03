@@ -69,8 +69,8 @@ model abonnementsvorm_fietstype {
   SubscriptiontypeID Int
   BikeTypeID         Int
 
-  abonnementsvorm abonnementsvormen @relation(fields: [BikeTypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_av")
-  fietstype       fietstypen        @relation(fields: [SubscriptiontypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_ft")
+  abonnementsvorm abonnementsvormen @relation(fields: [SubscriptiontypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_av")
+  fietstype       fietstypen        @relation(fields: [BikeTypeID], references: [ID], onDelete: NoAction, onUpdate: Restrict, map: "FK_avft_ft")
 
   @@unique([SubscriptiontypeID, BikeTypeID], map: "prismaID")
 }
@@ -1354,6 +1354,10 @@ model transacties {
   Type_checkin          String?   @db.VarChar(40)
   Type_checkout         String?   @db.VarChar(40)
   Stallingskosten       Decimal?  @default(0.00) @db.Decimal(8, 2)
+  /// Total paid at the stalling for this visit. A later post books only the difference.
+  AmountPaid            Decimal   @default(0.00) @db.Decimal(8, 2)
+  /// 1 = betaling in de stalling, 2 = kwijtschelding.
+  PaymentTypeID         Int?
   Tariefstaffels        String?   @db.VarChar(255)
   BikeTypeID            Int       @default(1) @db.SmallInt
   ClientTypeID          Int       @default(1)
