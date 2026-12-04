@@ -67,6 +67,11 @@ const isFutureOrToday = (date: string | Date | null) => {
 
 type RadioOption = "open24" | "gesloten" | "onbekend" | "times";
 
+const selectTimeField = (event: React.MouseEvent<HTMLInputElement>) => {
+  const input = event.currentTarget;
+  requestAnimationFrame(() => input.select());
+};
+
 const emptyRecord: Partial<UitzonderingOpeningstijden> = {
   openingDateTime: null,
   closingDateTime: null,
@@ -531,6 +536,7 @@ const ParkingOpeningUitzonderingen: React.FC<ParkingOpeningUitzonderingenProps> 
                     value={hoursopen}
                     style={{ width: '80px', borderRadius: '10px 0 0 10px', textAlign: 'right' }}
                     onChange={handleTimeChange(true, true)}
+                    onMouseUp={selectTimeField}
                     disabled={!specifytimes}
                   />
                   <FormInput
@@ -538,6 +544,7 @@ const ParkingOpeningUitzonderingen: React.FC<ParkingOpeningUitzonderingenProps> 
                     value={minutesopen}
                     style={{ width: '80px', borderRadius: '0 10px 10px 0' }}
                     onChange={handleTimeChange(true, false)}
+                    onMouseUp={selectTimeField}
                     disabled={!specifytimes}
                   />
                   <span className="mx-2">t/m</span>
@@ -547,6 +554,7 @@ const ParkingOpeningUitzonderingen: React.FC<ParkingOpeningUitzonderingenProps> 
                     size={4}
                     style={{ width: '80px', borderRadius: '10px 0 0 10px', textAlign: 'right' }}
                     onChange={handleTimeChange(false, true)}
+                    onMouseUp={selectTimeField}
                     disabled={!specifytimes}
                   />
                   <FormInput
@@ -555,6 +563,7 @@ const ParkingOpeningUitzonderingen: React.FC<ParkingOpeningUitzonderingenProps> 
                     size={4}
                     style={{ width: '80px', borderRadius: '0 10px 10px 0' }}
                     onChange={handleTimeChange(false, false)}
+                    onMouseUp={selectTimeField}
                     disabled={!specifytimes}
                   />
                 </FormRadio>

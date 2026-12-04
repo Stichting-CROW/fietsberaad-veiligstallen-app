@@ -548,7 +548,6 @@ const ParkingEditTarievendata: React.FC<ParkingEditTarievendataProps> = ({
   const [originalTariffsByScope, setOriginalTariffsByScope] = useState<Record<string, NormalizedTariffRow[]>>({});
   const [discardedTariffs, setDiscardedTariffs] = useState<NormalizedTariffRow[]>([]);
   const rowKeyCounterRef = useRef(0);
-  const focusRestoreRef = useRef<{ scopeKey: string; field: string; rowKey: string } | null>(null);
 
   const {
     data: sections,
@@ -720,7 +719,6 @@ const ParkingEditTarievendata: React.FC<ParkingEditTarievendataProps> = ({
         }
 
         let placeholderConverted = false;
-        let newRowKey: string | null = null;
 
         const updatedRows = rows
           .map((row) => {
@@ -730,12 +728,11 @@ const ParkingEditTarievendata: React.FC<ParkingEditTarievendataProps> = ({
             const parsedValue = sanitizeNumberInput(rawValue);
             if (row.isPlaceholder) {
               placeholderConverted = true;
-              newRowKey = `row-${scope.key}-${allocateRowKey()}`;
-              // Store focus restore info for the new row key
-              focusRestoreRef.current = { scopeKey, field, rowKey: newRowKey };
+              // Keep the row key. A new key remounts the input; the focus
+              // restore then selects the typed digit, so the next keystroke
+              // replaces it and only one digit can be entered.
               return {
                 ...row,
-                key: newRowKey,
                 isPlaceholder: false,
                 isNew: true,
                 orderToken: Date.now(),
@@ -781,24 +778,6 @@ const ParkingEditTarievendata: React.FC<ParkingEditTarievendataProps> = ({
     },
     [scopeMeta, allocateRowKey],
   );
-
-  // Restore focus after state update
-  useEffect(() => {
-    if (focusRestoreRef.current) {
-      const { scopeKey, field, rowKey } = focusRestoreRef.current;
-      // Use setTimeout to ensure DOM has updated
-      setTimeout(() => {
-        const input = document.querySelector(
-          `input[data-scope-key="${scopeKey}"][data-row-key="${rowKey}"][data-field="${field}"]`
-        ) as HTMLInputElement;
-        if (input) {
-          input.focus();
-          input.select();
-        }
-        focusRestoreRef.current = null;
-      }, 0);
-    }
-  }, [editableTariffsByScope]);
 
   const getSectionLabel = (
     scope?: TariffScopeDescriptor,

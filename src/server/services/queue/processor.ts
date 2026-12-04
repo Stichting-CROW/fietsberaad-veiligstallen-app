@@ -13,6 +13,7 @@ import {
   type ManagedTransactionInput,
 } from "./managed-transaction-service";
 import { processLumiguidePath } from "../bezettingsdata/update-bezettingsdata-service";
+import { instantToDbDateTime } from "../fms/api-datetime";
 
 const LIMIT_PASIDS = 500;
 const LIMIT_MANAGED = 500;
@@ -229,6 +230,18 @@ function parseManagedPayload(payload: string): ManagedTransactionInput {
     checkouttype: raw.checkouttype != null ? String(raw.checkouttype) : raw.checkOutType != null ? String(raw.checkOutType) : null,
     stallingsduur: raw.stallingsduur != null ? Number(raw.stallingsduur) : null,
     stallingskosten: raw.stallingskosten as number | string | null | undefined,
+    amountpaid:
+      raw.amountpaid != null
+        ? (raw.amountpaid as number | string)
+        : raw.amountPaid != null
+          ? (raw.amountPaid as number | string)
+          : null,
+    paymenttypeid:
+      raw.paymenttypeid != null
+        ? Number(raw.paymenttypeid)
+        : raw.paymentTypeID != null
+          ? Number(raw.paymentTypeID)
+          : null,
     sectionid: raw.sectionid != null ? String(raw.sectionid) : undefined,
     sectionid_checkin: raw.sectionid_checkin != null ? String(raw.sectionid_checkin) : undefined,
     sectionid_out: raw.sectionid_out != null ? String(raw.sectionid_out) : undefined,
@@ -371,7 +384,7 @@ async function processBetalingen(
         tx,
         row.passID,
         Number(row.amount),
-        row.transactionDate,
+        instantToDbDateTime(row.transactionDate),
         row.paymentTypeID,
         row.bikeparkID,
         bikepark.SiteID

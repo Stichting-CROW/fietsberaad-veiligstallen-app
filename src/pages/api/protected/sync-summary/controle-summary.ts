@@ -127,9 +127,6 @@ export default async function handler(
         plaats: row.Plaats,
         laatsteSync,
         ageInDays,
-        laatsteControle: null,
-        controleAgeInDays: null,
-        syncAgeInDays: null
       };
     });
 

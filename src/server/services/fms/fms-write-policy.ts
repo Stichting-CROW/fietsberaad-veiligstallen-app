@@ -27,6 +27,17 @@ export function isFmsWriteApiEnabled(): boolean {
 }
 
 /**
+ * GET …/idcodes/{idtype}/{idcode}/history exposes saldo and bookings for a whole municipality.
+ * On for acceptance and `next dev`. Production builds do not always set NEXT_PUBLIC_APP_ENV,
+ * so any other production build keeps it off.
+ */
+export function isPassHistoryEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.NEXT_PUBLIC_APP_ENV === "acceptance") return true;
+  if (env.NEXT_PUBLIC_APP_ENV === "production") return false;
+  return env.NODE_ENV !== "production";
+}
+
+/**
  * Gate FMS writes on the ENABLE_WRITE_API environment kill switch.
  * Per-request authorization (Basic Auth + operator/dataprovider permit) is
  * enforced by the route handlers themselves.

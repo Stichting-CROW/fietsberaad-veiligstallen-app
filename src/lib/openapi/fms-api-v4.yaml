@@ -93,7 +93,7 @@ paths:
       security: []
       responses:
         '200':
-          description: ISO 8601 timestamp
+          description: UTC, ISO 8601 met een Z.
           content:
             application/json:
               schema:
@@ -337,11 +337,7 @@ paths:
         required: true
         schema:
           type: integer
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       requestBody:
         content:
           application/json:
@@ -357,6 +353,7 @@ paths:
                 transactiondate:
                   type: string
                   format: date-time
+                  description: Tijdstip van de opwaardering. Verplicht een Z of een offset ±UU:MM. Weggelaten betekent nu.
       responses:
         '200':
           description: In wachtrij gezet
@@ -382,11 +379,7 @@ paths:
         required: true
         schema:
           type: integer
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       responses:
         '200':
           description: Saldo
@@ -396,6 +389,32 @@ paths:
                 $ref: '#/components/schemas/V3BalanceEntry'
         '401':
           description: Unauthorized
+  /v4/citycodes/{citycode}/locations/{locationid}/idcodes/{idtype}/{idcode}/history:
+    get:
+      summary: Account, bezoeken en boekingen van één pas (operator, test)
+      description: Niet onderdeel van het gepubliceerde Wilmar-contract. Alleen op acceptatie en lokaal; productie geeft 404. Nieuwste bezoek en nieuwste boeking eerst.
+      tags:
+      - V4 Protected
+      parameters:
+      - $ref: '#/components/parameters/V4Citycode'
+      - $ref: '#/components/parameters/V4Locationid'
+      - name: idtype
+        in: path
+        required: true
+        schema:
+          type: integer
+      - $ref: '#/components/parameters/V4Idcode'
+      responses:
+        '200':
+          description: Account, stallingsbezoeken en financiële transacties
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Unauthorized
+        '404':
+          description: Niet beschikbaar op productie
   /v4/citycodes/{citycode}/locations/{locationid}/balances:
     get:
       summary: Saldi in gemeente (operator)
@@ -444,7 +463,7 @@ paths:
           $ref: '#/components/responses/V4Unauthorized'
     post:
       summary: Verwijderd in v4 — abonnement verkopen
-      description: Abonnementen worden alleen via de website verkocht. Een pas koppelen aan een bestaand abonnement kan via POST …/subscriptions/{subscriptionid}.
+      description: Abonnementen worden alleen via de website verkocht. Een gescande penning koppelen kan via POST …/subscriptions/link. Een bekend subscriptionid kan via POST …/subscriptions/{subscriptionid}.
       tags:
       - V4 Write
       parameters:
@@ -453,6 +472,45 @@ paths:
       responses:
         '410':
           description: Abonnementen verkopen is verwijderd in v4.
+  /v4/citycodes/{citycode}/locations/{locationid}/subscriptions/link:
+    post:
+      summary: Penning of tijdelijke pas koppelen aan een sleutelhanger
+      description: Zelfde splitsing als v2 subscribe. barcode is de gescande penning. idcode is de sleutelhanger. Staat de barcode op een abonnement van deze stalling, dan wordt die sleutelhanger daaraan gekoppeld. Een code van alleen cijfers die een subscriptionid van deze stalling is, doet hetzelfde. Anders is de scan een tijdelijke pas en loopt koppelpas. Een code die met # begint is idtype 3, elke andere tijdelijke pas is idtype 4. idtype in de body is het type van de sleutelhanger en staat standaard op 0.
+      tags:
+      - V4 Write
+      parameters:
+      - $ref: '#/components/parameters/V4Citycode'
+      - $ref: '#/components/parameters/V4Locationid'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - barcode
+              - idcode
+              properties:
+                barcode:
+                  type: string
+                  description: Gescande penning, numeriek subscriptionid, of code van een tijdelijke pas.
+                idcode:
+                  $ref: '#/components/schemas/Idcode'
+                idtype:
+                  type: integer
+                  description: Type van de sleutelhanger. Standaard 0.
+      responses:
+        '200':
+          description: Resultaat. Bij een gekoppeld abonnement staat subscriptionid in het antwoord.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          $ref: '#/components/responses/V4BadRequest'
+        '401':
+          $ref: '#/components/responses/V4Unauthorized'
+        '403':
+          $ref: '#/components/responses/V4WriteDisabled'
   /v4/citycodes/{citycode}/locations/{locationid}/subscriptions/{subscriptionid}:
     post:
       summary: Pas koppelen aan bestaand abonnement
@@ -475,7 +533,7 @@ paths:
               - idcode
               properties:
                 idcode:
-                  type: string
+                  $ref: '#/components/schemas/Idcode'
                 idtype:
                   type: integer
       responses:
@@ -509,6 +567,7 @@ paths:
           type: string
       - name: from
         in: query
+        description: Mutaties na dit tijdstip. Verplicht een Z of een offset ±UU:MM. Weggelaten betekent een uur geleden.
         schema:
           type: string
           format: date-time
@@ -662,11 +721,7 @@ paths:
         schema:
           type: integer
           description: 3=tijdelijk, 4=tmp_sleutelhanger
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       requestBody:
         content:
           application/json:
@@ -677,7 +732,7 @@ paths:
                   type: object
                   properties:
                     idcode:
-                      type: string
+                      $ref: '#/components/schemas/Idcode'
                     idtype:
                       type: integer
       responses:
@@ -713,11 +768,7 @@ paths:
         schema:
           type: integer
           description: 3=tijdelijk, 4=tmp_sleutelhanger
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       requestBody:
         content:
           application/json:
@@ -728,7 +779,7 @@ paths:
                   type: object
                   properties:
                     idcode:
-                      type: string
+                      $ref: '#/components/schemas/Idcode'
                     idtype:
                       type: integer
       responses:
@@ -757,11 +808,7 @@ paths:
         required: true
         schema:
           type: integer
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       requestBody:
         content:
           application/json:
@@ -845,6 +892,9 @@ paths:
         data.bikes wordt opgeslagen als controlemoment en maakt geen transacties.
         Afwijkingen gaan mee in data.managedtransactions (maximaal 2500).
         data.occupation wordt opgeslagen met de inlognaam als bron en zet het schermgetal.
+        Het antwoord bevat opentransactionids: de externaltransactionid's van bezoeken
+        die in deze sectie nog open staan, inclusief berichten die al in de wachtrij
+        staan en nog niet verwerkt zijn. VeiligStallen sluit die bezoeken niet.
         Minstens één van data.bikes en data.occupation is verplicht, anders 400.
         Het vereiste permit hangt af van de velden: data.bikes en data.managedtransactions
         vragen operator, dataprovider.type1 of dataprovider.type2; data.occupation vraagt
@@ -1044,11 +1094,7 @@ paths:
         required: true
         schema:
           type: integer
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       responses:
         '410':
           description: Fietskluizen/buurt-toegang via FMS REST is verwijderd in v4.
@@ -1066,11 +1112,7 @@ paths:
         required: true
         schema:
           type: integer
-      - name: idcode
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/V4Idcode'
       responses:
         '410':
           description: Koppelpas op plek-niveau is verwijderd in v4. Gebruik POST …/locations/{id}/idcodes/….
@@ -1126,6 +1168,16 @@ components:
       required: true
       schema:
         type: string
+    V4Idcode:
+      name: idcode
+      in: path
+      required: true
+      description: |
+        Pasnummer, exact zoals eerder vastgelegd. De API vergelijkt dit teken voor teken.
+        Voorloopnullen horen bij het nummer: `000000002008` en `2008` zijn twee passen.
+        Gebruik op elke call dezelfde schrijfwijze.
+      schema:
+        $ref: '#/components/schemas/Idcode'
   schemas:
     BikeType:
       type: object
@@ -1146,6 +1198,12 @@ components:
           description: 1=betaald, 2=kwijtschelding
         name:
           type: string
+    Idcode:
+      type: string
+      description: |
+        Pasnummer, exact zoals eerder vastgelegd. De API vergelijkt dit teken voor teken.
+        Voorloopnullen horen bij het nummer: `000000002008` en `2008` zijn twee passen.
+        Gebruik op elke call dezelfde schrijfwijze. Antwoorden geven het nummer terug zoals het is opgeslagen.
     ClientType:
       type: object
       properties:
@@ -1185,7 +1243,7 @@ components:
           type: string
           description: OK, BLOCKED, RESERVED, PARKED_ELSEWHERE, INVALID_ID
         idcode:
-          type: string
+          $ref: '#/components/schemas/Idcode'
         idtype:
           type: integer
         saldo:
@@ -1232,6 +1290,14 @@ components:
           description: Wachtrij-IDs bij batch managedtransactions
         subscriptionid:
           type: integer
+        opentransactionids:
+          type: array
+          items:
+            type: string
+          description: >
+            Alleen bij POST …/occupation. Externe id's van bezoeken die in deze
+            sectie nog open staan. Een checkout in de wachtrij haalt het id eraf.
+            Een later bericht zonder checkout zet een gesloten bezoek niet terug.
     V3ManagedTransaction:
       type: object
       required:
@@ -1244,13 +1310,14 @@ components:
           type: string
           maxLength: 100
         idcode:
-          type: string
+          $ref: '#/components/schemas/Idcode'
         idtype:
           type: integer
           description: 0=sleutelhanger, 1=ovchip, 2=barcodebike
         checkindate:
           type: string
           format: date-time
+          description: Tijdstip van de check-in. Verplicht een Z (UTC) of een offset ±UU:MM, bijvoorbeeld 2026-08-24T08:00:00Z of 2026-08-24T10:00:00+02:00. Een tijd zonder zone wordt afgewezen.
         checkintype:
           type: string
           description: |
@@ -1270,6 +1337,12 @@ components:
         checkoutdate:
           type: string
           format: date-time
+          description: |
+            Uitchecktijd, met een Z of een offset ±UU:MM. Een tijd zonder zone wordt afgewezen. Een post die dit veld al bij de eerste levering vult, wordt als gesloten bezoek opgeslagen, ook als de incheck later komt.
+
+            Ontbreekt dit veld bij een al gesloten bezoek, dan blijft de uitchecktijd staan. Het bezoek gaat niet weer open, de kosten en `amountpaid` blijven staan en het tegoed wordt niet teruggestort. De archiefregel blijft staan. De inchecktijd, `checkintype` en `bikeid_in` uit die post mogen nog wel wijzigen.
+
+            Een post mét dit veld is een gewone correctie. Weggelaten bedragen blijven het opgeslagen totaal.
         checkouttype:
           type: string
           description: Zelfde waarden als `checkintype`, voor de check-out. Standaard `user`.
@@ -1283,6 +1356,13 @@ components:
           type: integer
         stallingskosten:
           type: number
+          description: Totaal stallingskosten voor dit bezoek, in euro. Een latere post boekt alleen het verschil. Weggelaten bij een bestaand bezoek laat het opgeslagen totaal staan.
+        amountpaid:
+          type: number
+          description: Totaal dat in de stalling is betaald (pin of contant), in euro. Komt op de pas bij. Een latere post boekt alleen het verschil. Weggelaten laat het opgeslagen totaal staan.
+        paymenttypeid:
+          type: integer
+          description: 1 = betaling in de stalling, 2 = kwijtschelding. Standaard 1 zodra amountpaid niet nul is.
         sectionid:
           type: string
         sectionid_checkin:
@@ -1324,7 +1404,7 @@ components:
         subscriptiontypeid:
           type: integer
         idcode:
-          type: string
+          $ref: '#/components/schemas/Idcode'
         idtype:
           type: integer
         startdate:
@@ -1366,7 +1446,7 @@ components:
         idtype:
           type: integer
         idcode:
-          type: string
+          $ref: '#/components/schemas/Idcode'
         description:
           type: string
         actionid:
@@ -1377,6 +1457,7 @@ components:
         transactiondate:
           type: string
           format: date-time
+          description: Tijdstip van de controle of de bezetting. Verplicht een Z of een offset ±UU:MM. Weggelaten betekent nu.
         bikes:
           type: array
           description: Scanlijst. Wordt opgeslagen als controlemoment en maakt geen transacties.
@@ -1384,13 +1465,14 @@ components:
             type: object
             properties:
               idcode:
-                type: string
+                $ref: '#/components/schemas/Idcode'
               idtype:
                 type: integer
               bikeid:
                 type: string
               transactiondate:
                 type: string
+                description: Zelfde vorm als het tijdstip van de controle. Verplicht een Z of een offset zodra het veld is gevuld.
         occupation:
           type: integer
         managedtransactions:
@@ -1409,7 +1491,7 @@ components:
       type: object
       properties:
         idcode:
-          type: string
+          $ref: '#/components/schemas/Idcode'
         idtype:
           type: integer
         balance:
@@ -1418,15 +1500,17 @@ components:
       type: object
       properties:
         idcode:
-          type: string
+          $ref: '#/components/schemas/Idcode'
         idtype:
           type: integer
         subscriptiontypeid:
           type: integer
         startdate:
           type: string
+          description: Ingang als Amsterdamse klok met offset, bijvoorbeeld 2026-08-24T00:00:00+02:00.
         expirationdate:
           type: string
+          description: Einde als Amsterdamse klok met offset.
         price:
           type: number
         placeid:

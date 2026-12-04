@@ -202,49 +202,48 @@ export default async function handle(
           return;
         }
 
-        // Create the abonnementsvorm
-        const newAbonnementsvorm = await prisma.abonnementsvormen.create({
-          data: {
-            naam: parsed.naam,
-            tijdsduur: parsed.tijdsduur,
-            prijs: parsed.prijs,
-            bikeparkTypeID: parsed.bikeparkTypeID,
-            siteID: activeContactId,
-            exploitantSiteID: parsed.exploitantSiteID || null,
-            idmiddelen: slotType ? "sleutelhanger" : parsed.idmiddelen,
-            isActief: parsed.isActief,
-            conditionsID: parsed.conditionsID || null,
-            contractID: parsed.contractID || null,
-            paymentAuthorizationID: parsed.paymentAuthorizationID || null,
-          }
-        });
-
-        // Create fietstype associations if provided
-        if (parsed.biketypeIDs && parsed.biketypeIDs.length > 0) {
-          await prisma.abonnementsvorm_fietstype.createMany({
-            data: parsed.biketypeIDs.map(biketypeID => ({
-              SubscriptiontypeID: newAbonnementsvorm.ID,
-              BikeTypeID: biketypeID,
-            }))
-          });
-        }
-
-        // Fetch the created abonnementsvorm with relations
-        const created = await prisma.abonnementsvormen.findFirst({
-          where: { ID: newAbonnementsvorm.ID },
-          include: {
-            abonnementen: {
-              where: {
-                isActief: true,
-                ingangsdatum: { lte: new Date() },
-                afloopdatum: { gte: new Date() }
-              },
-              select: {
-                ID: true
-              },
-              take: 1
+        const created = await prisma.$transaction(async (tx) => {
+          const newAbonnementsvorm = await tx.abonnementsvormen.create({
+            data: {
+              naam: parsed.naam,
+              tijdsduur: parsed.tijdsduur,
+              prijs: parsed.prijs,
+              bikeparkTypeID: parsed.bikeparkTypeID,
+              siteID: activeContactId,
+              exploitantSiteID: parsed.exploitantSiteID || null,
+              idmiddelen: slotType ? "sleutelhanger" : parsed.idmiddelen,
+              isActief: parsed.isActief,
+              conditionsID: parsed.conditionsID || null,
+              contractID: parsed.contractID || null,
+              paymentAuthorizationID: parsed.paymentAuthorizationID || null,
             }
+          });
+
+          if (parsed.biketypeIDs && parsed.biketypeIDs.length > 0) {
+            await tx.abonnementsvorm_fietstype.createMany({
+              data: parsed.biketypeIDs.map(biketypeID => ({
+                SubscriptiontypeID: newAbonnementsvorm.ID,
+                BikeTypeID: biketypeID,
+              }))
+            });
           }
+
+          return tx.abonnementsvormen.findFirst({
+            where: { ID: newAbonnementsvorm.ID },
+            include: {
+              abonnementen: {
+                where: {
+                  isActief: true,
+                  ingangsdatum: { lte: new Date() },
+                  afloopdatum: { gte: new Date() }
+                },
+                select: {
+                  ID: true
+                },
+                take: 1
+              }
+            }
+          });
         });
 
         if (!created) {

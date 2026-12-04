@@ -6,11 +6,11 @@
 import { prisma } from "~/server/db";
 import { getBikeparkByExternalID } from "../queue/bikepark-service";
 import {
-  formatCfDateTime,
   isValidIdCode,
   passtype2integer,
   passtype2string,
 } from "./fms-idtypes";
+import { formatApiInstant, formatApiOffset } from "./api-datetime";
 import { isAllowedToUse } from "./fms-locker-service";
 import { getPlace } from "./fms-v3-service";
 
@@ -65,21 +65,18 @@ export async function assertLocationInCity(
 ): Promise<{ bikeparkInternalId: string; zipId: string }> {
   const active = await prisma.fietsenstallingen.findFirst({
     where: { StallingsID: locationid, Status: "1" },
-    select: { ID: true },
+    select: { ID: true, contacts_fietsenstallingen_SiteIDTocontacts: { select: { ZipID: true } } },
   });
-  if (!active) {
+  const zipId = active?.contacts_fietsenstallingen_SiteIDTocontacts?.ZipID ?? null;
+  if (!active || !zipId) {
     throw new Error("Stalling niet gevonden");
   }
-  const bikepark = await getBikeparkByExternalID(locationid);
-  if (!bikepark?.ID || !bikepark.ZipID) {
-    throw new Error("Stalling niet gevonden");
-  }
-  if (bikepark.ZipID !== citycode) {
+  if (zipId !== citycode) {
     throw new Error(
-      `Locatie ${locationid} niet gevonden in gemeente met citycode ${citycode}. Bedoelde u citycode ${bikepark.ZipID}?`
+      `Locatie ${locationid} niet gevonden in gemeente met citycode ${citycode}. Bedoelde u citycode ${zipId}?`
     );
   }
-  return { bikeparkInternalId: bikepark.ID, zipId: bikepark.ZipID };
+  return { bikeparkInternalId: active.ID, zipId };
 }
 
 /**
@@ -136,6 +133,160 @@ export async function getBalance(
 
   const balance = rows.length > 0 ? Number(rows[0]!.saldo ?? 0) : 0;
   return { idcode, idtype, balance };
+}
+
+export type PassHistoryAccount = {
+  id: string;
+  type: string;
+  saldo: number;
+};
+
+export type PassHistoryVisit = {
+  externaltransactionid: string | null;
+  checkindate: string;
+  checkoutdate: string | null;
+  checkintype: string | null;
+  checkouttype: string | null;
+  stallingskosten: number;
+  amountpaid: number;
+  paymenttypeid: number | null;
+  clienttypeid: number;
+  locationid: string;
+};
+
+export type PassHistoryFinancial = {
+  id: string;
+  date: string | null;
+  code: string | null;
+  amount: number;
+  description: string | null;
+  status: string | null;
+  externaltransactionid: string | null;
+};
+
+export type PassHistory = {
+  idcode: string;
+  idtype: number;
+  account: PassHistoryAccount | null;
+  visits: PassHistoryVisit[];
+  financial: PassHistoryFinancial[];
+};
+
+function iso(value: Date | null | undefined): string | null {
+  if (!value) return null;
+  return formatApiInstant(value);
+}
+
+/**
+ * GET …/idcodes/{idtype}/{idcode}/history
+ * Account, stallingsbezoeken and financial rows for one pass in this municipality.
+ * Visits and bookings are newest first. Not part of the published Wilmar contract.
+ */
+export async function getPassHistory(
+  citycode: string,
+  idtype: number,
+  idcode: string
+): Promise<PassHistory> {
+  const empty: PassHistory = { idcode, idtype, account: null, visits: [], financial: [] };
+  const code = idcode.trim();
+  if (!code) return empty;
+
+  const siteId = await getCouncilSiteId(citycode);
+  const pasType = passtype2string(idtype);
+
+  let account: PassHistoryAccount | null = null;
+  let topAccountId: string | null = null;
+  if (siteId) {
+    const pass = await prisma.accounts_pasids.findFirst({
+      where: { PasID: code, Pastype: pasType, SiteID: siteId },
+      select: { AccountID: true },
+    });
+    if (pass?.AccountID) {
+      const link = await prisma.gemeenteaccounts.findFirst({
+        where: { ID: pass.AccountID, SiteID: siteId },
+        select: { AccountID: true },
+      });
+      topAccountId = link?.AccountID ?? null;
+      if (topAccountId) {
+        const row = await prisma.accounts.findUnique({
+          where: { ID: topAccountId },
+          select: { ID: true, account_type: true, saldo: true },
+        });
+        if (row) {
+          account = {
+            id: row.ID,
+            type: String(row.account_type ?? ""),
+            saldo: row.saldo == null ? 0 : Number(row.saldo),
+          };
+        }
+      }
+    }
+  }
+
+  const parks = siteId
+    ? await prisma.fietsenstallingen.findMany({
+        where: { SiteID: siteId },
+        select: { StallingsID: true },
+      })
+    : [];
+  const stallingIds = parks.map((park) => park.StallingsID).filter((id): id is string => !!id);
+  const visitRows = await prisma.transacties.findMany({
+    where: {
+      PasID: code,
+      Pastype: idtype,
+      OR: [
+        { ZipID: citycode },
+        ...(stallingIds.length > 0 ? [{ FietsenstallingID: { in: stallingIds } }] : []),
+      ],
+    },
+    orderBy: { Date_checkin: "desc" },
+    take: 200,
+  });
+
+  const financialRows = topAccountId
+    ? await prisma.financialtransactions.findMany({
+        where: { accountID: topAccountId },
+        orderBy: [{ transactionDate: "desc" }, { dateCreated: "desc" }],
+        take: 200,
+      })
+    : [];
+  const linkedIds = [
+    ...new Set(financialRows.map((row) => row.transactionID).filter((id): id is number => id != null)),
+  ];
+  const linked = linkedIds.length
+    ? await prisma.transacties.findMany({
+        where: { ID: { in: linkedIds } },
+        select: { ID: true, ExternalTransactionID: true },
+      })
+    : [];
+  const externalByTx = new Map(linked.map((row) => [row.ID, row.ExternalTransactionID]));
+
+  return {
+    idcode: code,
+    idtype,
+    account,
+    visits: visitRows.map((row) => ({
+      externaltransactionid: row.ExternalTransactionID,
+      checkindate: formatApiInstant(row.Date_checkin),
+      checkoutdate: iso(row.Date_checkout),
+      checkintype: row.Type_checkin,
+      checkouttype: row.Type_checkout,
+      stallingskosten: row.Stallingskosten == null ? 0 : Number(row.Stallingskosten),
+      amountpaid: Number(row.AmountPaid ?? 0),
+      paymenttypeid: row.PaymentTypeID,
+      clienttypeid: row.ClientTypeID,
+      locationid: row.FietsenstallingID,
+    })),
+    financial: financialRows.map((row) => ({
+      id: row.ID,
+      date: iso(row.transactionDate),
+      code: row.code,
+      amount: row.amount == null ? 0 : Number(row.amount),
+      description: row.description,
+      status: row.status,
+      externaltransactionid: row.transactionID == null ? null : (externalByTx.get(row.transactionID) ?? null),
+    })),
+  };
 }
 
 export type V3IsAllowedToUseResult = {
@@ -229,8 +380,8 @@ export async function getSubscriptions(locationid: string): Promise<V3Subscripti
       idcode: pass.PasID,
       idtype: passtype2integer(pass.Pastype),
       subscriptiontypeid: row.subscriptiontypeID,
-      startdate: formatCfDateTime(row.ingangsdatum),
-      expirationdate: formatCfDateTime(row.afloopdatum),
+      startdate: formatApiOffset(row.ingangsdatum),
+      expirationdate: formatApiOffset(row.afloopdatum),
     };
     if (row.prijsInclBtw != null) {
       entry.price = Number(row.prijsInclBtw);
@@ -256,7 +407,7 @@ export async function getBikeUpdatesV3(
 
   const bikepark = await getBikeparkByExternalID(locationid);
   if (!bikepark?.SiteID || !bikepark.ZipID) {
-    return { citycode, from: formatCfDateTime(fromDate), data: [] };
+    return { citycode, from: fromDate.toISOString(), data: [] };
   }
 
   const maxLookBack = new Date();
@@ -284,7 +435,7 @@ export async function getBikeUpdatesV3(
   });
 
   if (rows.length === 0) {
-    return { citycode, from: formatCfDateTime(from), data: [] };
+    return { citycode, from: from.toISOString(), data: [] };
   }
 
   const pasIds = [...new Set(rows.map((r) => r.PasID))];
@@ -334,7 +485,7 @@ export async function getBikeUpdatesV3(
       barcodebike: t.BarcodeFiets_in ?? "",
       biketypeid: t.BikeTypeID ?? undefined,
       status,
-      datemodified: formatCfDateTime(t.dateModified),
+      datemodified: t.dateModified.toISOString(),
     };
     if (status === "In" && t.FietsenstallingID) {
       entry.locationid = t.FietsenstallingID;
@@ -347,7 +498,7 @@ export async function getBikeUpdatesV3(
 
   return {
     citycode,
-    from: formatCfDateTime(from),
+    from: from.toISOString(),
     data: [...bikes.values()],
   };
 }

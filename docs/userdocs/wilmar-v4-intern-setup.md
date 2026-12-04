@@ -42,7 +42,7 @@ curl -sS -u 'api-test:skm*A&oc871*' "$LOC"
 curl -sS -u 'api-test:skm*A&oc871*' -H 'Content-Type: application/json' -X POST \
   "$LOC/sections/9933_001_1/managedtransactions" \
   -d '{"managedtransaction":{"externaltransactionid":"SMOKE-001","idcode":"SMOKE-PASS",
-       "checkindate":"2026-11-06T10:00:00","checkintype":"user"}}'
+       "checkindate":"2026-11-06T10:00:00+01:00","checkintype":"user"}}'
 ```
 
 Controleer daarna in **Beheer → Wachtrij** dat het item binnen een paar minuten verwerkt is. Blijft het staan, kijk dan of `BACKGROUND_INTERNAL_TICK` aan staat en of de taak *Wachtrij verwerken (FMS)* is ingeschakeld (**Beheer → Achtergrondprocessen**).

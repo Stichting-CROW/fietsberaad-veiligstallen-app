@@ -7,8 +7,11 @@
 import { Prisma, PrismaClient } from "~/generated/prisma-client";
 import { randomUUID } from "crypto";
 import { updateRowsById } from "./batch-sql";
+import { paymentMovements } from "./managed-visit-merge";
+import { instantToDbDateTime } from "../fms/api-datetime";
 
 const FEE_CODES = ["Stallingstransactie", "Afwaardering in stalling"] as const;
+const PAYMENT_CODES = ["betaling in stalling", "restitutie in stalling", "afwaardering in stalling"] as const;
 const VAT_PERCENTAGE = 21;
 
 type PrismaDb = Omit<
@@ -29,10 +32,25 @@ export type ManagedFeeVisit = {
   siteID: string;
   passID: string;
   pastype: string;
+  /** False for controle, system, sync, reservation and for client types other than a day visitor. */
+  bookMoney?: boolean;
+  /** Desired payment total stored on the visit. Omitted means there is no payment to book. */
+  amountPaid?: number;
+  paymentTypeID?: number | null;
+  /** Set when this post moves the visit to another pass. */
+  previousPassID?: string | null;
+  previousPastype?: string | null;
+  /** Payment type of the rows already booked for this visit. */
+  previousPaymentTypeID?: number | null;
 };
 
 export function moneyDelta(total: number, alreadyBooked: number): number {
   return Math.round((total - alreadyBooked) * 100) / 100;
+}
+
+/** First booking keeps the visit time. A later delta is dated when that mutation is booked. */
+export function financialTransactionDate(eventDate: Date, mutation: boolean, bookedAt: Date): Date {
+  return mutation ? bookedAt : eventDate;
 }
 
 /** Inclusive VAT, rounded to cents the way ColdFusion Round() does for this amount. */
@@ -66,28 +84,72 @@ export function sectionDisplayName(input: {
   return `${name} te ${place}`;
 }
 
+function mutationDescription(description: string, mutation: boolean): string {
+  if (!mutation) return description.slice(0, 255);
+  return `Mutatie op bestaande stallingstransactie: ${description}`.slice(0, 255);
+}
+
+/** addSaldoObject description and code for a payment made at the stalling. `delta` is the signed saldo change. */
+export function paymentCopy(
+  paymentTypeID: number,
+  delta: number,
+  stallingTitle: string,
+  mutation = false
+): { code: string; description: string; paidTo: boolean; paidBy: boolean; sourceTarget: boolean } {
+  const title = stallingTitle.slice(0, 140);
+  if (paymentTypeID === 2) {
+    return {
+      code: "afwaardering in stalling",
+      description: mutationDescription(`Afwaardering door beheerder in ${title}`, mutation),
+      paidTo: false,
+      paidBy: false,
+      sourceTarget: true,
+    };
+  }
+  if (paymentTypeID !== 1) {
+    throw new Error(`Ongeldige paymenttypeid ${paymentTypeID}`);
+  }
+  if (delta < 0) {
+    return {
+      code: "restitutie in stalling",
+      description: mutationDescription(`Uitbetaling in ${title}`, mutation),
+      paidTo: false,
+      paidBy: true,
+      sourceTarget: false,
+    };
+  }
+  return {
+    code: "betaling in stalling",
+    description: mutationDescription(`Betaling in ${title}`, mutation),
+    paidTo: true,
+    paidBy: false,
+    sourceTarget: false,
+  };
+}
+
 /** createStallingstransaction description and code. A negative delta lowers a fee already booked. */
 export function stallingFeeCopy(
   delta: number,
   bikeTypeName: string,
   stallingType: string | null,
-  displayName: string
+  displayName: string,
+  mutation = false
 ): { code: string; description: string } {
   if (delta < 0) {
     return {
       code: "Afwaardering in stalling",
-      description: `Correctie betaling stalling in ${displayName}`.slice(0, 255),
+      description: mutationDescription(`Correctie betaling stalling in ${displayName}`, mutation),
     };
   }
   if (stallingType === "fietskluizen") {
     return {
       code: "Stallingstransactie",
-      description: `Stalling in kluis ${displayName}`.slice(0, 255),
+      description: mutationDescription(`Stalling in kluis ${displayName}`, mutation),
     };
   }
   return {
     code: "Stallingstransactie",
-    description: `Stalling ${bikeTypeName.toLowerCase()} in ${displayName}`.slice(0, 255),
+    description: mutationDescription(`Stalling ${bikeTypeName.toLowerCase()} in ${displayName}`, mutation),
   };
 }
 
@@ -100,8 +162,8 @@ function passKey(siteID: string, passID: string, pastype: string): string {
 }
 
 /**
- * After the visit row is saved: book the fee difference, set the pass's current cost,
- * and refresh accounts.saldo from vw_stallingstegoeden (that view includes historischesaldos).
+ * After the visit row is saved: book the fee and payment differences, set the pass's current cost,
+ * and set accounts.saldo to the same total as vw_stallingstegoeden (financial rows plus historischesaldos).
  */
 export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit[]): Promise<void> {
   if (visits.length === 0) return;
@@ -111,7 +173,7 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
   const bikeTypeIDs = [...new Set(visits.map((visit) => visit.bikeTypeID))];
   const transactionIDs = [...new Set(visits.map((visit) => visit.transactionID))];
 
-  const [stallings, sections, bikeTypes, booked] = await Promise.all([
+  const [stallings, sections, bikeTypes, bookedFees, bookedPayments] = await Promise.all([
     db.fietsenstallingen.findMany({
       where: { StallingsID: { in: stallingsIDs } },
       select: {
@@ -137,6 +199,11 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
       where: { transactionID: { in: transactionIDs }, code: { in: [...FEE_CODES] } },
       _sum: { amount: true },
     }),
+    db.financialtransactions.groupBy({
+      by: ["transactionID"],
+      where: { transactionID: { in: transactionIDs }, code: { in: [...PAYMENT_CODES] } },
+      _sum: { amount: true },
+    }),
   ]);
 
   const stallingOf = new Map(
@@ -144,20 +211,26 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
   );
   const sectionTitleOf = new Map(sections.map((row) => [row.externalId, row.titel ?? ""]));
   const bikeTypeOf = new Map(bikeTypes.map((row) => [row.ID, row.Name ?? ""]));
-  const bookedOf = new Map(
-    booked
+  const bookedFeeOf = new Map(
+    bookedFees
       .filter((row) => row.transactionID != null)
       .map((row) => [row.transactionID as number, row._sum.amount == null ? 0 : -Number(row._sum.amount)])
   );
+  const bookedPaymentOf = new Map(
+    bookedPayments
+      .filter((row) => row.transactionID != null)
+      .map((row) => [row.transactionID as number, row._sum.amount == null ? 0 : Number(row._sum.amount)])
+  );
 
+  const passLookups = visits.flatMap((visit) => {
+    const keys = [{ SiteID: visit.siteID, PasID: visit.passID, Pastype: visit.pastype }];
+    if (visit.previousPassID && visit.previousPastype) {
+      keys.push({ SiteID: visit.siteID, PasID: visit.previousPassID, Pastype: visit.previousPastype });
+    }
+    return keys;
+  });
   const passes = await db.accounts_pasids.findMany({
-    where: {
-      OR: visits.map((visit) => ({
-        SiteID: visit.siteID,
-        PasID: visit.passID,
-        Pastype: visit.pastype,
-      })),
-    },
+    where: { OR: passLookups },
     select: { ID: true, SiteID: true, PasID: true, Pastype: true, AccountID: true, dateLastCheck: true },
   });
   const passOf = new Map(
@@ -194,8 +267,18 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
       storedLastCheck: pass.dateLastCheck,
     });
 
-    const delta = moneyDelta(visit.stallingskosten, bookedOf.get(visit.transactionID) ?? 0);
-    if (delta === 0) continue;
+    if (visit.bookMoney === false) continue;
+
+    const previousPass = visit.previousPassID && visit.previousPastype
+      ? passOf.get(passKey(visit.siteID, visit.previousPassID, visit.previousPastype))
+      : undefined;
+    const previousAccountID = previousPass?.AccountID
+      ? (topAccountOf.get(previousPass.AccountID) ?? previousPass.AccountID)
+      : null;
+    const passChanged = previousPass != null && previousAccountID != null && previousAccountID !== accountID;
+    if (visit.previousPassID && !previousAccountID) {
+      throw new Error(`Geen account gevonden voor passID ${visit.previousPassID}`);
+    }
 
     const displayName = sectionDisplayName({
       sectionCount: stalling._count.fietsenstalling_secties,
@@ -205,26 +288,77 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
       city: stalling.Plaats,
       councilName: stalling.contacts_fietsenstallingen_SiteIDTocontacts?.CompanyName ?? null,
     });
-    const copy = stallingFeeCopy(delta, bikeTypeOf.get(visit.bikeTypeID) ?? "", stalling.Type, displayName);
     const party = stalling.ExploitantID ?? visit.siteID;
-    feeRows.push({
-      ID: shortUUID(),
-      accountID,
-      transactionDate: visit.eventDate,
-      amount: -delta,
-      btw: vatIncluded(-delta),
-      btwPercentage: VAT_PERCENTAGE,
-      status: "ok",
-      code: copy.code,
-      description: copy.description,
-      transactionID: visit.transactionID,
-      bikeparkID: visit.stallingsID,
-      siteID: visit.siteID,
-      sourceSiteID: party,
-      targetSiteID: party,
-      placeID: visit.placeID,
+    const bookedFee = bookedFeeOf.get(visit.transactionID) ?? 0;
+    const bookedPayment = bookedPaymentOf.get(visit.transactionID) ?? 0;
+    const mutation = bookedFee !== 0 || bookedPayment !== 0;
+    const transactionDate = financialTransactionDate(visit.eventDate, mutation, instantToDbDateTime(new Date()));
+    const feeDeltas: { accountID: string; delta: number }[] = passChanged
+      ? [
+          ...(bookedFee !== 0 ? [{ accountID: previousAccountID as string, delta: moneyDelta(0, bookedFee) }] : []),
+          ...(visit.stallingskosten !== 0 ? [{ accountID, delta: visit.stallingskosten }] : []),
+        ]
+      : [{ accountID, delta: moneyDelta(visit.stallingskosten, bookedFee) }];
+    for (const fee of feeDeltas) {
+      if (fee.delta === 0) continue;
+      const copy = stallingFeeCopy(
+        fee.delta,
+        bikeTypeOf.get(visit.bikeTypeID) ?? "",
+        stalling.Type,
+        displayName,
+        mutation
+      );
+      feeRows.push({
+        ID: shortUUID(),
+        accountID: fee.accountID,
+        transactionDate,
+        amount: -fee.delta,
+        btw: vatIncluded(-fee.delta),
+        btwPercentage: VAT_PERCENTAGE,
+        status: "ok",
+        code: copy.code,
+        description: copy.description,
+        transactionID: visit.transactionID,
+        bikeparkID: visit.stallingsID,
+        siteID: visit.siteID,
+        sectionID: visit.sectionExternalId.length <= 13 ? visit.sectionExternalId : null,
+        sourceSiteID: party,
+        targetSiteID: party,
+        placeID: visit.placeID,
+      });
+      touchedAccounts.add(fee.accountID);
+    }
+
+    const movements = paymentMovements({
+      booked: bookedPayment,
+      newTotal: visit.amountPaid ?? 0,
+      previousType: visit.previousPaymentTypeID ?? null,
+      newType: visit.paymentTypeID ?? 1,
+      passChanged,
     });
-    touchedAccounts.add(accountID);
+    const title = stalling.Title ?? "";
+    for (const movement of movements) {
+      const copy = paymentCopy(movement.paymentTypeID, movement.amount, title, mutation);
+      const movementAccount = movement.side === "previous" ? (previousAccountID as string) : accountID;
+      feeRows.push({
+        ID: shortUUID(),
+        accountID: movementAccount,
+        transactionDate,
+        amount: movement.amount,
+        status: "ok",
+        code: copy.code,
+        description: copy.description,
+        transactionID: visit.transactionID,
+        bikeparkID: visit.stallingsID,
+        siteID: visit.siteID,
+        sectionID: visit.sectionExternalId.length <= 13 ? visit.sectionExternalId : null,
+        ...(copy.paidTo ? { paidToSiteID: party } : {}),
+        ...(copy.paidBy ? { paidBySiteID: party } : {}),
+        ...(copy.sourceTarget ? { sourceSiteID: party, targetSiteID: party } : {}),
+        placeID: visit.placeID,
+      });
+      touchedAccounts.add(movementAccount);
+    }
   }
 
   if (feeRows.length > 0) {
@@ -248,7 +382,21 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
 
   const accountIDs = [...touchedAccounts];
   const saldos = await db.$queryRaw<Array<{ accountID: string; stallingstegoed: unknown }>>(
-    Prisma.sql`SELECT accountID, stallingstegoed FROM vw_stallingstegoeden WHERE accountID IN (${Prisma.join(accountIDs)})`
+    Prisma.sql`
+      SELECT a.ID AS accountID,
+        COALESCE((
+          SELECT SUM(ft.amount)
+          FROM financialtransactions ft
+          WHERE ft.accountID = a.ID
+            AND ft.code <> 'overboeking'
+            AND ft.status = 'ok'
+        ), 0)
+        + COALESCE((
+          SELECT SUM(h.saldo) FROM historischesaldos h WHERE h.accountID = a.ID
+        ), 0) AS stallingstegoed
+      FROM accounts a
+      WHERE a.ID IN (${Prisma.join(accountIDs)})
+    `
   );
   const saldoOf = new Map(saldos.map((row) => [row.accountID, Number(row.stallingstegoed)]));
   await updateRowsById(

@@ -68,6 +68,7 @@ jobs:
           echo "ENABLE_WRITE_API=true" >> .env
           echo "CRON_SECRET=$CRON_SECRET" >> .env
           echo "BACKGROUND_INTERNAL_TICK=true" >> .env
+          echo "SIM_ACCOUNTS_ENABLED=1" >> .env
       # Prints DATABASE_URL and NEXTAUTH_SECRET unmasked: they are vars, not secrets.
       # - name: print env file
       #   run: cat .env

@@ -25,10 +25,15 @@ export function signCitizenSession(accountId: string, now = Date.now()): string 
   return signPayload(payload);
 }
 
+/** Only a session token counts. Action, reset and sim-login tokens share the key but carry extra fields. */
 export function readCitizenSession(token: string | undefined, now = Date.now()): CitizenSession | null {
-  const payload = readPayload<CitizenSession>(token);
-  if (!payload?.accountId || payload.exp < now) return null;
-  return payload;
+  const payload = readPayload<Record<string, unknown>>(token);
+  if (!payload) return null;
+  const keys = Object.keys(payload).sort().join(",");
+  if (keys !== "accountId,exp") return null;
+  if (typeof payload.accountId !== "string" || !payload.accountId) return null;
+  if (typeof payload.exp !== "number" || payload.exp < now) return null;
+  return { accountId: payload.accountId, exp: payload.exp };
 }
 
 export type SignedAction = {
@@ -59,6 +64,21 @@ export function signPasswordReset(email: string, now = Date.now()): string {
 export function readPasswordReset(token: string | undefined, now = Date.now()): PasswordReset | null {
   const payload = readPayload<PasswordReset>(token);
   if (!payload?.email || payload.purpose !== "reset" || payload.exp < now) return null;
+  return payload;
+}
+
+export type SimLogin = { accountId: string; siteId: string; purpose: "sim-login"; exp: number };
+
+/** Short-lived login for the stalling simulation. Only the test database may mint or accept it. */
+export function signSimLogin(accountId: string, siteId: string, now = Date.now()): string {
+  const payload: SimLogin = { accountId, siteId, purpose: "sim-login", exp: now + 1000 * 60 * 60 * 2 };
+  return signPayload(payload);
+}
+
+export function readSimLogin(token: string | undefined, now = Date.now()): SimLogin | null {
+  const payload = readPayload<SimLogin>(token);
+  if (!payload?.accountId || !payload.siteId || payload.purpose !== "sim-login" || payload.exp < now) return null;
+  if (!/^[A-Za-z0-9-]{1,40}$/.test(payload.accountId) || !/^[A-Za-z0-9-]{1,40}$/.test(payload.siteId)) return null;
   return payload;
 }
 
