@@ -90,7 +90,7 @@ function ConfigBlock({ detail }: { detail: StallingstatusDetail }) {
         </Typography>
         <Facts
           items={[
-            ["Bron stallingskosten", config.bronStallingskosten],
+            ["Bron stallingskosten", config.bronStallingskosten === "FMS" ? "FMS (extern)" : "VeiligStallen (intern)"],
             ["Tariefregels", config.tariefregels > 0 ? `${config.tariefregels}` : "geen"],
             ["Bron bezetting", config.bronBezettingsdata ?? "—"],
             ["Open vandaag", config.openingstijdenVandaag],

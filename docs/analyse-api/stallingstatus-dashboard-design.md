@@ -75,7 +75,7 @@ Under the header a configuration block, because a wrong setting looks the same a
 | --- | --- |
 | API-logins with access to this stalling, with their rights | `fmsservice_permit` for this stalling (`BikeparkID`) or for its whole gemeente (`SiteID`, `BikeparkID` empty), joined to `contacts` for name and `UrlName`; plus the gemeente's own login when it has a password. Never the password. |
 | Sections with external id, capacity and active flag | `fietsenstalling_sectie` |
-| Bron stallingskosten: FMS or VeiligStallen | `fietsenstallingen.BerekentStallingskosten`: true means the FMS at the stalling calculates the costs (ColdFusion `calculatesCost`), false means VeiligStallen does |
+| Bron stallingskosten: FMS (extern) or VeiligStallen (intern), same labels as the stalling editor | `fietsenstallingen.BerekentStallingskosten`: true means the FMS at the stalling calculates the costs (ColdFusion `calculatesCost`), false means VeiligStallen does |
 | Tariff rules present | count of `tariefregels` for the stalling |
 | Occupation source | `fietsenstallingen.BronBezettingsdata` |
 | Opening hours today | `Open_xx` / `Dicht_xx` |
