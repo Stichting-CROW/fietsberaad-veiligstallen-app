@@ -7,7 +7,8 @@ info:
     Het V4-contract is het V3-contract: dezelfde JSON, andere prefix.
     Vervang `/rest/v3` door `/api/fms/v4`. Resource-paden blijven gelijk.
 
-    - [V4 API-referentie](/docs/api/v4)
+    - [Overzicht](/docs/api)
+    - [Open data en FMS](/docs/api/v4)
     - [Migratie V2 → V4](/test/fms-api-docs-migrate-v2)
     - [V2 + V3](/test/fms-api-docs)
 
@@ -102,7 +103,7 @@ paths:
       summary: Try-it-out staat op de V4-referentie
       description: |
         Deze pagina is alleen het migratiepad. Endpoints uitproberen:
-        [V4 API-referentie](/docs/api/v4).
+        [Open data en FMS](/docs/api/v4).
       security: []
       responses:
         '200':

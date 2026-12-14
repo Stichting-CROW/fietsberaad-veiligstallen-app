@@ -2,21 +2,17 @@ openapi: 3.0.3
 info:
   title: Rapportage API v4
   description: |
-    Datastandaard- en rapportage-API (v4).
+    De API is bedoeld voor data-analisten en biedt toegang tot historische data over de bezetting en parkeertransacties. Data-analisten kunnen een account aanvragen via info@veiligstallen.nl. Vervolgens kunnen de data-eigenaren (meestal gemeenten) het account van de data-analist toegang geven tot hun data.
+
+    Dit is een andere API dan [open data en FMS](/docs/api/v4). Uitleg van de drie onderdelen: [overzicht](/docs/api).
 
     Basispad: `/api/reporting/v4/...`.
 
-    Dit is een andere API dan de [FMS REST API v4](/docs/api/v4).
-    FMS v4 gebruikt dataleverancier-credentials. Deze API gebruikt een
-    **FMS-gebruikersaccount** (inloggen op de site), met rechten op basis
-    van de rol.
-
-    Oude ColdFusion-paden: `/rest/reporting/v2/occupation/...` en
-    `/rest/reporting/v1/citycodes/.../transactions`.
+    Oude ColdFusion-paden: `/rest/reporting/v2/occupation/...` en `/rest/reporting/v1/citycodes/.../transactions`.
 
     ## Toegang
 
-    HTTP Basic Auth. Alle endpoints vereisen een geldig gebruikersaccount.
+    HTTP Basic Auth met een FMS-gebruikersaccount (inloggen op de site), niet de dataleverancier-credentials van open data en FMS. Alle endpoints vereisen een geldig gebruikersaccount.
 
     - Intern Fietsberaad-admin (rootadmin of admin) ziet alle stallingen.
     - Overige toegestane rollen zien de stallingen van hun gekoppelde organisaties.

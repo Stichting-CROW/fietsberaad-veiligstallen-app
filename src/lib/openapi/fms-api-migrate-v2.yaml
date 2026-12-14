@@ -8,7 +8,8 @@ info:
     V4 gebruikt kleine letters en resource-URL's, niet de V2
     hoofdletter-keys (`BIKETYPEID`, `NAME`, …).
 
-    - [V4 API-referentie](/docs/api/v4)
+    - [Overzicht](/docs/api)
+    - [Open data en FMS](/docs/api/v4)
     - [Migratie V3 → V4](/test/fms-api-docs-migrate-v3)
     - [V2 + V3](/test/fms-api-docs)
 
@@ -75,7 +76,7 @@ paths:
       summary: Try-it-out staat op de V4-referentie
       description: |
         Deze pagina is alleen het migratiepad. Endpoints uitproberen:
-        [V4 API-referentie](/docs/api/v4).
+        [Open data en FMS](/docs/api/v4).
       security: []
       responses:
         '200':
