@@ -877,7 +877,6 @@ model financialtransactions {
   @@index([targetSiteID], map: "targetSiteID")
   @@index([transactionDate], map: "transactionDate")
   @@index([transactionID], map: "transactionID")
-  @@index([bikeparkID, transactionDate], map: "idx_bikeparkID_transactionDate")
 }
 
 model fmsservice_permit {
@@ -1995,7 +1994,6 @@ model new_wachtrij_pasids {
 
   @@unique([transactionDate, bikeparkID, passID, barcode], map: "new_wp_uk_transactionDate")
   @@index([processed], map: "new_wp_processed")
-  @@index([bikeparkID, DateCreated], map: "new_wp_bikeparkID_dateCreated")
 }
 
 model new_wachtrij_betalingen {
@@ -2012,7 +2010,6 @@ model new_wachtrij_betalingen {
   dateCreated     DateTime  @default(now()) @db.Timestamp(0)
 
   @@unique([bikeparkID, passID, transactionDate, paymentTypeID, amount], map: "new_wb_bikeparkID")
-  @@index([bikeparkID, dateCreated], map: "new_wb_bikeparkID_dateCreated")
 }
 
 model new_wachtrij_sync {
@@ -2045,7 +2042,6 @@ model new_wachtrij_managed_transacties {
   @@index([bikeparkID], map: "new_wmt_bikeparkID")
   @@index([externalTransactionID], map: "new_wmt_externalTransactionID")
   @@index([processed], map: "new_wmt_processed")
-  @@index([bikeparkID, dateCreated], map: "new_wmt_bikeparkID_dateCreated")
 }
 
 
