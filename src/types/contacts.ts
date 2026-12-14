@@ -118,7 +118,9 @@ export interface VSContactExploitant {
       "CompanyLogo2" |
       "ThemeColor1" |
       "ThemeColor2" |
-      "Status_website"
+      "Status_website" |
+      "ShareGoogleMaps" |
+      "ShareOpenStreetMap"
   > & {
           isManagingContacts?: {
               ID: number;
@@ -204,6 +206,8 @@ export interface VSContactExploitant {
       DateRegistration: true,
       Status: true,
       Status_website: true,
+      ShareGoogleMaps: true,
+      ShareOpenStreetMap: true,
       fietsenstallingen_fietsenstallingen_SiteIDTocontacts: {
         where: {
           StallingsID: { not: null },

@@ -76,6 +76,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
       ThemeColor1: string|null,
       ThemeColor2: string|null,
       hasEigenInfoWebsite: boolean,
+      shareGoogleMaps: boolean,
+      shareOpenStreetMap: boolean,
     }
   
     const isNew = props.id === "new";
@@ -101,6 +103,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
     const [ThemeColor1, setThemeColor1] = useState<string|null>(null);
     const [ThemeColor2, setThemeColor2] = useState<string|null>(null);
     const [hasEigenInfoWebsite, setHasEigenInfoWebsite] = useState(false);
+    const [shareGoogleMaps, setShareGoogleMaps] = useState(true);
+    const [shareOpenStreetMap, setShareOpenStreetMap] = useState(true);
   
     const cDefaultCoordinaten = [52.1326, 5.2913].join(","); // center of NL by default 
   
@@ -125,6 +129,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
       ThemeColor1: null,
       ThemeColor2: null,
       hasEigenInfoWebsite: false,
+      shareGoogleMaps: true,
+      shareOpenStreetMap: true,
     });
 
     useEffect(() => {
@@ -169,6 +175,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
                 ThemeColor1: DEFAULTGEMEENTE.ThemeColor1 ? DEFAULTGEMEENTE.ThemeColor1.replace('#', '') : '1f99d2',
                 ThemeColor2: DEFAULTGEMEENTE.ThemeColor2 ? DEFAULTGEMEENTE.ThemeColor2.replace('#', '') : '96c11f',
                 hasEigenInfoWebsite: DEFAULTGEMEENTE.Status_website === "1",
+                shareGoogleMaps: DEFAULTGEMEENTE.ShareGoogleMaps,
+                shareOpenStreetMap: DEFAULTGEMEENTE.ShareOpenStreetMap,
             };
 
             setCompanyName(initial.CompanyName);
@@ -189,6 +197,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
             setThemeColor1(initial.ThemeColor1);
             setThemeColor2(initial.ThemeColor2);
             setHasEigenInfoWebsite(initial.hasEigenInfoWebsite);
+            setShareGoogleMaps(initial.shareGoogleMaps);
+            setShareOpenStreetMap(initial.shareOpenStreetMap);
 
             setInitialData(initial);
         } else {
@@ -219,6 +229,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
                     ThemeColor1: activecontact.ThemeColor1 || initialData.ThemeColor1,
                     ThemeColor2: activecontact.ThemeColor2 || initialData.ThemeColor2,
                     hasEigenInfoWebsite: activecontact.Status_website === "1",
+                    shareGoogleMaps: activecontact.ShareGoogleMaps ?? true,
+                    shareOpenStreetMap: activecontact.ShareOpenStreetMap ?? true,
                 };
         
                 setCompanyName(initial.CompanyName);
@@ -238,6 +250,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
                 setThemeColor1(initial.ThemeColor1);
                 setThemeColor2(initial.ThemeColor2);
                 setHasEigenInfoWebsite(initial.hasEigenInfoWebsite);
+                setShareGoogleMaps(initial.shareGoogleMaps);
+                setShareOpenStreetMap(initial.shareOpenStreetMap);
         
                 setInitialData(initial);
                 
@@ -282,7 +296,9 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
           initialData.selectedModules.some(module => !selectedModules.includes(module)) ||
           ThemeColor1 !== initialData.ThemeColor1 ||
           ThemeColor2 !== initialData.ThemeColor2 ||
-          hasEigenInfoWebsite !== initialData.hasEigenInfoWebsite
+          hasEigenInfoWebsite !== initialData.hasEigenInfoWebsite ||
+          shareGoogleMaps !== initialData.shareGoogleMaps ||
+          shareOpenStreetMap !== initialData.shareOpenStreetMap
       );
     };
 
@@ -398,6 +414,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
             ThemeColor1: ThemeColor1 || undefined,
             ThemeColor2: ThemeColor2 || undefined,
             Status_website: hasEigenInfoWebsite ? "1" : "0",
+            ShareGoogleMaps: shareGoogleMaps,
+            ShareOpenStreetMap: shareOpenStreetMap,
           }
 
           const urlValidate = `/api/protected/gemeenten/validate/`;
@@ -454,6 +472,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
               ThemeColor1: ThemeColor1 || prev.ThemeColor1,
               ThemeColor2: ThemeColor2 || prev.ThemeColor2,
               hasEigenInfoWebsite,
+              shareGoogleMaps,
+              shareOpenStreetMap,
             }));
             
             // Reset state to use initialData values (consolidate changes)
@@ -499,6 +519,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
           setThemeColor1(null);
           setThemeColor2(null);
           setHasEigenInfoWebsite(false);
+          setShareGoogleMaps(true);
+          setShareOpenStreetMap(true);
         } else {
           setCompanyName(initialData.CompanyName);
           setAlternativeCompanyName(initialData.AlternativeCompanyName);
@@ -518,6 +540,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
           setThemeColor1(initialData.ThemeColor1);
           setThemeColor2(initialData.ThemeColor2);
           setHasEigenInfoWebsite(initialData.hasEigenInfoWebsite);
+          setShareGoogleMaps(initialData.shareGoogleMaps);
+          setShareOpenStreetMap(initialData.shareOpenStreetMap);
           if (modulesContacts) {
             const moduleIds = modulesContacts.map(mc => mc.ModuleID);
             setSelectedModules(moduleIds);
@@ -699,6 +723,28 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
                       />
                     }
                     label="Heeft eigen info website"
+                  />
+                  <br />
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={shareGoogleMaps}
+                        onChange={(e) => setShareGoogleMaps(e.target.checked)}
+                        disabled={!isEditing}
+                      />
+                    }
+                    label="Deel met Google Maps"
+                  />
+                  <br />
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={shareOpenStreetMap}
+                        onChange={(e) => setShareOpenStreetMap(e.target.checked)}
+                        disabled={!isEditing}
+                      />
+                    }
+                    label="Deel met OpenStreetMap"
                   />
                   <br />
                   {!isDataOwnerEdit && (

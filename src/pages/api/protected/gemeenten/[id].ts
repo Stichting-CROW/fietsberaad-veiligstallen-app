@@ -108,6 +108,8 @@ export default async function handle(
           Notes: parsed.Notes ?? undefined,
           DateRegistration: parsed.DateRegistration ?? undefined,
           Status_website: parsed.Status_website ?? "0",
+          ShareGoogleMaps: parsed.ShareGoogleMaps ?? true,
+          ShareOpenStreetMap: parsed.ShareOpenStreetMap ?? true,
         }
 
         const newOrg = await prisma.contacts.create({data: newData, select: gemeenteSelect}) as unknown as VSContactGemeente;
@@ -201,6 +203,12 @@ export default async function handle(
 
         if (parsed.Status_website !== undefined) {
           updateData.Status_website = parsed.Status_website;
+        }
+        if (parsed.ShareGoogleMaps !== undefined) {
+          updateData.ShareGoogleMaps = parsed.ShareGoogleMaps;
+        }
+        if (parsed.ShareOpenStreetMap !== undefined) {
+          updateData.ShareOpenStreetMap = parsed.ShareOpenStreetMap;
         }
 
         // Only allow fietsberaad admins to update restricted fields

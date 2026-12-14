@@ -150,6 +150,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         },
         contacts_fietsenstallingen_SiteIDTocontacts: {
           is: {
+            ShareGoogleMaps: true,
             contacts_datakwaliteitcontroles: {
               some: {
                 createdAt: { gte: controleCutoff },

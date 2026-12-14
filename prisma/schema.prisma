@@ -489,6 +489,8 @@ model contacts {
   kvkNummer                                                  String?                @db.VarChar(50)
   durationOfLockerTempStatus                                 Int                    @default(20)
   Password                                                   String?                @db.VarChar(52)
+  ShareGoogleMaps                                            Boolean                @default(true)
+  ShareOpenStreetMap                                         Boolean                @default(true)
   abonnementen_abonnementen_exploitantIDTocontacts           abonnementen[]         @relation("abonnementen_exploitantIDTocontacts")
   abonnementen_abonnementen_siteIDTocontacts                 abonnementen[]         @relation("abonnementen_siteIDTocontacts")
   fietsenstallingen_fietsenstallingen_SiteIDTocontacts       fietsenstallingen[]    @relation("fietsenstallingen_SiteIDTocontacts")
