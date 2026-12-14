@@ -22,6 +22,13 @@ type MailfrequentieRow = {
 
 const DEFAULT_FREQUENTIE: FrequentieOption = "Elk jaar";
 
+function formatLastSent(value: string | undefined): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" });
+}
+
 function getContactpersoonNaam(contactpersoon: ContactpersonWithStallingen): string {
   return contactpersoon.DisplayName?.trim() || contactpersoon.UserName;
 }
@@ -33,6 +40,7 @@ function isFrequentieOption(value: unknown): value is FrequentieOption {
 const MailfrequentieContactpersonen: React.FC = () => {
   const [rows, setRows] = useState<MailfrequentieRow[]>([]);
   const [frequenties, setFrequenties] = useState<Record<string, FrequentieOption>>({});
+  const [lastSent, setLastSent] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +59,7 @@ const MailfrequentieContactpersonen: React.FC = () => {
         };
         const frequentieJson = (await frequentieRes.json()) as {
           data?: Record<string, string>;
+          lastSent?: Record<string, string>;
           error?: string;
         };
         if (!contactpersonenRes.ok) {
@@ -64,6 +73,13 @@ const MailfrequentieContactpersonen: React.FC = () => {
         for (const [contactId, value] of Object.entries(frequentieJson.data ?? {})) {
           if (isFrequentieOption(value)) {
             savedFrequenties[contactId] = value;
+          }
+        }
+
+        const savedLastSent: Record<string, string> = {};
+        for (const [contactId, value] of Object.entries(frequentieJson.lastSent ?? {})) {
+          if (typeof value === "string" && value) {
+            savedLastSent[contactId] = value;
           }
         }
 
@@ -96,6 +112,7 @@ const MailfrequentieContactpersonen: React.FC = () => {
           a.dataEigenaar.localeCompare(b.dataEigenaar, "nl", { sensitivity: "base" })
         );
         setRows(nextRows);
+        setLastSent(savedLastSent);
         setFrequenties(() => {
           const next = { ...savedFrequenties };
           for (const row of nextRows) {
@@ -179,8 +196,22 @@ const MailfrequentieContactpersonen: React.FC = () => {
           </select>
         ),
       },
+      {
+        header: "Laatst verzonden",
+        accessor: (row: MailfrequentieRow) => {
+          const sentAt = lastSent[row.contactId];
+          if (!sentAt) {
+            return (
+              <span className="text-gray-400" title="Nog geen herinnering verzonden">
+                —
+              </span>
+            );
+          }
+          return <span title={sentAt}>{formatLastSent(sentAt)}</span>;
+        },
+      },
     ],
-    [frequenties]
+    [frequenties, lastSent]
   );
 
   if (loading) {
@@ -197,7 +228,8 @@ const MailfrequentieContactpersonen: React.FC = () => {
       <h1 className="text-3xl font-bold mb-4">Mailfrequentie contactpersonen</h1>
       <p className="text-gray-600 mb-6">
         Bepaal op deze pagina per data-eigenaar wat de tijd is tussen laatste datacontrole en
-        het verzenden van een automatische datakwaliteitcontrole-mail.
+        het verzenden van een automatische datakwaliteitcontrole-mail. Laatst verzonden is het
+        moment van de laatste herinneringsmail voor die data-eigenaar.
       </p>
 
       {error && (

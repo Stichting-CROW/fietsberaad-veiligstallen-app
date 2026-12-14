@@ -1,0 +1,29 @@
+name: Pull requests target acceptance
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  base-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require acceptance as the pull request base
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          # Feature and fix work always targets acceptance.
+          # The production release is the pull request from acceptance into main.
+          if [ "$BASE" = "acceptance" ]; then
+            echo "Base branch is acceptance."
+            exit 0
+          fi
+          if [ "$BASE" = "main" ] && [ "$HEAD" = "acceptance" ]; then
+            echo "Production release: acceptance into main."
+            exit 0
+          fi
+          echo "Pull requests must target the acceptance branch."
+          echo "This pull request targets '${BASE}' from '${HEAD}'."
+          echo "Open it against acceptance. A production release is acceptance → main."
+          exit 1

@@ -10,6 +10,7 @@ import {
   FREQUENTIE_OPTIONS,
   REMINDER_FREQUENCY_KEY,
   SITE_ID_FIETSBERAAD,
+  getLastReminderSentByContact,
   getMailfrequentieMap,
 } from "~/utils/server/contactpersonen-reminder-mail";
 
@@ -17,6 +18,8 @@ const schema = z.record(z.enum(FREQUENTIE_OPTIONS));
 
 type ResponseData = {
   data?: Record<string, (typeof FREQUENTIE_OPTIONS)[number]>;
+  /** ISO timestamps of the latest reminder email per data-eigenaar. */
+  lastSent?: Record<string, string>;
   error?: string;
 };
 
@@ -37,8 +40,11 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse<R
   }
 
   if (req.method === "GET") {
-    const data = await getMailfrequentieMap();
-    res.status(200).json({ data });
+    const [data, lastSent] = await Promise.all([
+      getMailfrequentieMap(),
+      getLastReminderSentByContact(),
+    ]);
+    res.status(200).json({ data, lastSent });
     return;
   }
 
