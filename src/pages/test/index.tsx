@@ -173,6 +173,48 @@ const TestIndexPage: React.FC = () => {
           
         </div>
 
+        {hasFietsberaadSuperadmin && (
+          <>
+            <h2 className="text-xl font-bold text-gray-900 mt-10 mb-4">Stalling status</h2>
+            <div className="grid grid-cols-1 gap-6">
+              <Button
+                onClick={() => handleNavigate("/test/stalling-status")}
+                className="py-6 px-8 text-center w-full"
+                style={{ backgroundColor: "#3B82F6" }}
+              >
+                Stalling status
+              </Button>
+            </div>
+          </>
+        )}
+
+        <h2 className="text-xl font-bold text-gray-900 mt-10 mb-4">Saldo</h2>
+        <div className="grid grid-cols-1 gap-6">
+          <Button
+            onClick={() => handleNavigate('/test/saldo-overzicht')}
+            className="py-6 px-8 text-center w-full"
+            style={{ backgroundColor: '#3B82F6' }}
+          >
+            Saldo overzicht
+          </Button>
+          <Button
+            onClick={() => handleNavigate('/test/account-report')}
+            className="py-6 px-8 text-center w-full"
+            style={{ backgroundColor: '#3B82F6' }}
+          >
+            Account rapport
+          </Button>
+          {hasFietsberaadSuperadmin && (
+            <Button
+              onClick={() => handleNavigate('/test/saldo-analyse')}
+              className="py-6 px-8 text-center w-full"
+              style={{ backgroundColor: '#3B82F6' }}
+            >
+              Saldo-eindrapport
+            </Button>
+          )}
+        </div>
+
         <h2 className="text-xl font-bold text-gray-900 mt-10 mb-4">Reports</h2>
         <div className="grid grid-cols-1 gap-6">
           <Button
