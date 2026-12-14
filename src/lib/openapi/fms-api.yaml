@@ -4,9 +4,9 @@ info:
   description: |
     Fietsenstallingen Management Service REST API (**V2 en V3**).
 
-    Nieuwe integraties gebruiken **v4** (`/api/fms/v4/...`, zie
-    `/docs/api/v4`). Migratie: [V2 → V4](/test/fms-api-docs-migrate-v2),
-    [V3 → V4](/test/fms-api-docs-migrate-v3).
+    Nieuwe integraties gebruiken **v4** (`/api/fms/v4/...`).
+    [Overzicht](/docs/api), [open data en FMS](/docs/api/v4).
+    Migratie: [Migratie](/docs/api/migratie).
 
     V2-paden: `/REST/v1/...`, `/v2/REST/...` (vaak hoofdletter-keys).
     V3-paden: `/rest/v3/...` (kleine letters, resource-URL's).
