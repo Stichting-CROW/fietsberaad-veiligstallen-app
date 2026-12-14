@@ -39,7 +39,7 @@ export const LeftMenuItem = ({
   const baseClasses = `
     font-poppinsmedium
     flex items-center gap-3 rounded-lg px-3
-    ${compact ? "py-1.5 text-sm" : "py-2 text-base"}
+    ${compact ? "py-1.5" : "py-2"} text-sm
     transition-colors duration-150
     ${isSelected ? "bg-sky-50 text-sky-700 shadow-inner border border-sky-100" : "text-gray-700 hover:bg-gray-100"}
   `;
