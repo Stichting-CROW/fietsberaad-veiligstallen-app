@@ -1,5 +1,6 @@
 import { prisma } from "~/server/db";
 import { serializeDbDateTime } from "~/utils/datetime-nl";
+import { loadStallingstegoeden } from "~/server/services/saldo/stallingstegoed";
 import { ACCOUNTS_PASIDS_SELECT, TRANSACTIES_SELECT } from "~/server/services/test/pass-report-shared";
 
 export type AccountReportPass = {
@@ -21,7 +22,10 @@ export type AccountReportAccount = {
   address: string | null;
   zip: string | null;
   city: string | null;
+  /** accounts.saldo, the stored copy. */
   saldo: number | null;
+  /** ColdFusion stallingstegoed (vw_stallingstegoeden), what the user page shows. */
+  stallingstegoed: number;
   accountType: string | null;
   status: string | null;
   newsletter: string | null;
@@ -156,6 +160,7 @@ export async function resolveAccountsByPas(pasId: string): Promise<AccountPasMat
 
 export async function loadAccountReport(accountId: string): Promise<AccountReport | null> {
   const account = await prisma.accounts.findUnique({ where: { ID: accountId } });
+  const stallingstegoed = account ? (await loadStallingstegoeden(prisma, [account.ID])).get(account.ID) ?? 0 : 0;
   if (!account) return null;
 
   const councils = await prisma.gemeenteaccounts.findMany({
@@ -467,6 +472,7 @@ export async function loadAccountReport(accountId: string): Promise<AccountRepor
       zip: account.Zip,
       city: account.City,
       saldo: num(account.saldo),
+      stallingstegoed,
       accountType: account.account_type,
       status: account.Status,
       newsletter: account.Nieuwsbrief,

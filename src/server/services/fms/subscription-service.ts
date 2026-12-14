@@ -9,7 +9,8 @@ import { prisma } from "~/server/db";
 import { getBikeparkByExternalID } from "../queue/bikepark-service";
 import { councilAccountFor, getBikepassByPassId } from "../queue/account-service";
 import { passtype2string } from "./fms-idtypes";
-import { accounts_account_type } from "~/generated/prisma-client";
+import { refreshAccountSaldos } from "../saldo/stallingstegoed";
+import { Prisma, accounts_account_type } from "~/generated/prisma-client";
 
 function shortUUID(): string {
   return randomUUID().replace(/-/g, "");
@@ -34,6 +35,53 @@ export type AddSubscriptionInput = {
   afloopdatum?: string;
   transactionDate?: string;
 };
+
+/**
+ * BaseFMSService.addSubscription ledger: a payment to the subscription type's exploitant,
+ * and the matching abonnement row so the account balance nets to zero.
+ * A zero cost is not stored (saveFinancialTransaction skips amount 0).
+ */
+export function subscriptionPurchaseLedger(input: {
+  accountID: string;
+  amount: number;
+  transactionDate: Date;
+  siteID: string | null;
+  bikeparkID: string;
+  subscriptionID: number;
+  subscriptiontypeID: number;
+  exploitantSiteID: string | null;
+  typeName: string | null;
+}): Prisma.financialtransactionsCreateManyInput[] {
+  if (input.amount === 0) return [];
+  const common = {
+    accountID: input.accountID,
+    transactionDate: input.transactionDate,
+    status: "ok",
+    siteID: input.siteID,
+    bikeparkID: input.bikeparkID,
+    subscriptionID: input.subscriptionID,
+    subscriptiontypeID: input.subscriptiontypeID,
+  };
+  const exploitant = input.exploitantSiteID;
+  return [
+    {
+      ...common,
+      ID: shortUUID(),
+      amount: input.amount,
+      description: "Betaling abonnement",
+      code: "betaling abonnement exploitant",
+      ...(exploitant ? { paidToSiteID: exploitant } : {}),
+    },
+    {
+      ...common,
+      ID: shortUUID(),
+      amount: -input.amount,
+      description: input.typeName ?? "",
+      code: "abonnement",
+      ...(exploitant ? { sourceSiteID: exploitant, targetSiteID: exploitant } : {}),
+    },
+  ];
+}
 
 /**
  * addSubscription – create new subscription purchased at bikepark.
@@ -62,6 +110,14 @@ export async function addSubscription(
   });
   if (!link) {
     return { status: 0, message: "Subscription type not available for this bikepark" };
+  }
+
+  const form = await prisma.abonnementsvormen.findUnique({
+    where: { ID: subscriptiontypeID },
+    select: { naam: true, siteID: true, exploitantSiteID: true },
+  });
+  if (!form) {
+    return { status: 0, message: "Abonnementstype niet gevonden" };
   }
 
   let accountID = input.accountID;
@@ -97,7 +153,6 @@ export async function addSubscription(
   const ingangsdatum = parseDate(input.ingangsdatum ?? input.transactionDate);
   const afloopdatum = parseDate(input.afloopdatum);
   const amount = input.amount ?? 0;
-  const paymentTypeID = input.paymentTypeID ?? 1;
 
   const abonnementBikeparkID = bikepark.StallingsID ?? bikeparkID;
 
@@ -118,22 +173,20 @@ export async function addSubscription(
     },
   });
 
-  if (amount > 0) {
-    await prisma.financialtransactions.create({
-      data: {
-        ID: shortUUID(),
-        accountID,
-        amount,
-        transactionDate: ingangsdatum,
-        siteID: bikepark.SiteID,
-        bikeparkID: abonnementBikeparkID,
-        paymentMethod: paymentTypeID === 1 ? "betaald" : "kwijtschelding",
-        code: `subscription_${subscriptiontypeID}`,
-        status: "completed",
-        subscriptiontypeID,
-        subscriptionID: abonnement.ID,
-      },
-    });
+  const ledger = subscriptionPurchaseLedger({
+    accountID,
+    amount,
+    transactionDate: ingangsdatum,
+    siteID: form.siteID,
+    bikeparkID: abonnementBikeparkID,
+    subscriptionID: abonnement.ID,
+    subscriptiontypeID,
+    exploitantSiteID: form.exploitantSiteID,
+    typeName: form.naam,
+  });
+  if (ledger.length > 0) {
+    await prisma.financialtransactions.createMany({ data: ledger });
+    await refreshAccountSaldos(prisma, [accountID]);
   }
 
   return { status: 1, message: "Ok", id: abonnement.ID };

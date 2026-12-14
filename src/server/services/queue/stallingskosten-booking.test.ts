@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   financialTransactionDate,
   moneyDelta,
+  ledgerPartyId,
   paymentCopy,
   sectionDisplayName,
   stallingFeeCopy,
@@ -17,6 +18,12 @@ const utrecht = {
   city: "Utrecht",
   councilName: "Utrecht",
 };
+
+test("a stalling without an exploitant books against the council", () => {
+  assert.equal(ledgerPartyId("exploitant-1", "gemeente-1"), "exploitant-1");
+  assert.equal(ledgerPartyId(null, "gemeente-1"), "gemeente-1");
+  assert.equal(ledgerPartyId(undefined, "gemeente-1"), "gemeente-1");
+});
 
 test("inclusive VAT of a 1.95 fee is 0.34", () => {
   assert.equal(vatIncluded(-1.95), -0.34);
