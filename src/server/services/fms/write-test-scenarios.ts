@@ -22,6 +22,7 @@
 
 import { prisma } from "~/server/db";
 import { passTopAccountId } from "~/server/services/queue/account-service";
+import { getBikes } from "./fms-read-service";
 import {
   addBikeToWachtrij,
   addManagedTransactionToWachtrij,
@@ -406,6 +407,69 @@ function expectPasidBarcode(passSuffix: string, barcode: (ctx: WriteTestContext)
 /** Barcode used by the save-bike scenario (run-unique). */
 const bikeBarcode = (ctx: WriteTestContext): string => "BC-" + ctx.runId;
 
+/** Barcode that must show up in barcoderegister / GET bikes. */
+const registerBarcode = (ctx: WriteTestContext): string => "BC-" + ctx.runId + "-reg";
+
+function expectPassCount(passSuffix: string, expected: number): Assertion {
+  return async (ctx) => {
+    const count = await prisma.accounts_pasids.count({
+      where: { PasID: ctx.pass(passSuffix), SiteID: ctx.siteID },
+    });
+    return {
+      label: `Aantal passen voor ${passSuffix}`,
+      ok: count === expected,
+      expected: String(expected),
+      actual: String(count),
+    };
+  };
+}
+
+function expectSystemSaldo(passSuffix: string, expected: number): Assertion {
+  return async (ctx) => {
+    const passID = ctx.pass(passSuffix);
+    const passes = await prisma.accounts_pasids.findMany({
+      where: { PasID: passID, SiteID: ctx.siteID },
+      select: { AccountID: true },
+    });
+    const accountID = passes.length === 1 ? await passTopAccountId(prisma, passes[0]?.AccountID ?? null) : null;
+    const acc = accountID
+      ? await prisma.accounts.findUnique({
+          where: { ID: accountID },
+          select: { saldo: true, account_type: true },
+        })
+      : null;
+    const saldo = acc != null ? Number(acc.saldo ?? 0) : null;
+    const ok =
+      passes.length === 1 &&
+      acc?.account_type === "SYSTEM" &&
+      saldo != null &&
+      Math.abs(saldo - expected) < 0.005;
+    return {
+      label: `Systeemaccount en saldo voor ${passSuffix}`,
+      ok,
+      expected: `1 pas, SYSTEM, ${expected.toFixed(2)}`,
+      actual:
+        passes.length !== 1
+          ? `${passes.length} pas(sen)`
+          : `${acc?.account_type ?? "geen account"} ${saldo == null ? "?" : saldo.toFixed(2)}`,
+    };
+  };
+}
+
+function expectRegisteredBike(barcode: (ctx: WriteTestContext) => string): Assertion {
+  return async (ctx) => {
+    const expected = barcode(ctx);
+    const bikes = await getBikes(ctx.bikeparkID);
+    const found = bikes.some((bike) => bike.barcode === expected);
+    return {
+      label: "GET bikes bevat de barcode",
+      ok: found,
+      expected: expected,
+      actual: found ? expected : `${bikes.length} fiets(en), barcode ontbreekt`,
+    };
+  };
+}
+
 function minutesAfter(ctx: WriteTestContext, minutes: number): Date {
   return new Date(ctx.baseTime.getTime() + minutes * 60 * 1000);
 }
@@ -779,6 +843,70 @@ export const WRITE_SCENARIOS: WriteScenario[] = [
       expectQueueProcessed("pasids"),
       expectQueueProcessed("betalingen"),
       expectSaldo("saldo", 10),
+    ],
+  },
+  {
+    id: "saldo-unknown-pass",
+    label: "Saldo opwaarderen zonder bestaande pas",
+    description:
+      "Een bekende pas krijgt saldo zonder tweede account. Een pas die nog niet bestaat krijgt een systeemaccount en het saldo.",
+    writeMethods: ["queue pasids", "queue betalingen"],
+    steps: [
+      {
+        run: async (ctx) => {
+          await addBikeToWachtrij(ctx.bikeparkID, {
+            barcode: "",
+            passID: ctx.pass("known"),
+            biketypeID: 1,
+            transactionDate: ctx.baseTime.toISOString(),
+          });
+        },
+        processRuns: 1,
+      },
+      {
+        run: async (ctx) => {
+          await addSaldoToWachtrij(ctx.bikeparkID, {
+            passID: ctx.pass("known"),
+            transactionDate: ctx.baseTime.toISOString(),
+            paymentTypeID: 1,
+            amount: 10,
+          });
+          await addSaldoToWachtrij(ctx.bikeparkID, {
+            passID: ctx.pass("fresh"),
+            idtype: 0,
+            transactionDate: ctx.baseTime.toISOString(),
+            paymentTypeID: 1,
+            amount: 10,
+          });
+        },
+        processRuns: 1,
+      },
+    ],
+    assert: [
+      expectQueueProcessed("betalingen"),
+      expectPassCount("known", 1),
+      expectSaldo("known", 10),
+      expectSystemSaldo("fresh", 10),
+    ],
+  },
+  {
+    id: "save-bike-register",
+    label: "Gekoppelde fiets in GET bikes",
+    description:
+      "Een pas met barcode schrijft barcoderegister. getBikes voor de stalling geeft die barcode terug.",
+    writeMethods: ["queue pasids"],
+    act: async (ctx) => {
+      await addBikeToWachtrij(ctx.bikeparkID, {
+        barcode: registerBarcode(ctx),
+        passID: ctx.pass("register"),
+        biketypeID: 1,
+        transactionDate: ctx.baseTime.toISOString(),
+      });
+    },
+    assert: [
+      expectQueueProcessed("pasids"),
+      expectPasidBarcode("register", registerBarcode),
+      expectRegisteredBike(registerBarcode),
     ],
   },
   {

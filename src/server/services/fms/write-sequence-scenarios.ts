@@ -223,6 +223,7 @@ async function teardownSequence(ctx: ApiWriteTestContext): Promise<void> {
   });
   await prisma.bezettingsdata.deleteMany({ where: occRowWhere(ctx) });
   await prisma.new_bezettingsdata_tmp.deleteMany({ where: occRowWhere(ctx) });
+  await prisma.barcoderegister.deleteMany({ where: { Barcode: { startsWith: `BC_${ctx.runId}` } } });
 }
 
 export const SEQUENCE_WRITE_SCENARIOS: ApiWriteScenario[] = [
@@ -449,6 +450,83 @@ export const SEQUENCE_WRITE_SCENARIOS: ApiWriteScenario[] = [
       return [
         ok("new_wachtrij_betalingen processed", q?.processed === PROCESSED_OK, "1", String(q?.processed ?? "geen rij")),
         ok("accounts.saldo", saldo != null && Math.abs(saldo - 10) < 0.005, "10.00", saldo == null ? "geen account" : saldo.toFixed(2)),
+      ];
+    },
+    teardown: teardownSequence,
+  },
+  {
+    id: "seq-saldo-unknown-pass",
+    label: "Saldo top-up of an unregistered pass",
+    description:
+      "GET balance of a new pass is 0 and creates no row. POST balance, processQueues, GET balance returns the amount on a SYSTEM account.",
+    writeMethods: ["v4 addSaldo", "v4 getBalance"],
+    act: async (ctx) => {
+      const pass = ctx.pass("fresh");
+      const before = await fmsHttp(
+        ctx,
+        "GET",
+        v4LocationPath(ctx, `/idcodes/0/${encodeURIComponent(pass)}/balance`)
+      );
+      ctx.unknownPassBalanceBefore = Number(before.body.balance);
+      ctx.unknownPassRowsBefore = await prisma.accounts_pasids.count({
+        where: { PasID: pass },
+      });
+      await requireOk(
+        ctx,
+        "POST",
+        v4LocationPath(ctx, `/idcodes/0/${encodeURIComponent(pass)}/balance`),
+        {
+          amount: 10,
+          paymenttypeid: 1,
+          transactiondate: minutesAfter(ctx, 1).toISOString(),
+        }
+      );
+      await processThisRun(ctx);
+    },
+    assert: async (ctx) => {
+      const pass = ctx.pass("fresh");
+      const after = await fmsHttp(
+        ctx,
+        "GET",
+        v4LocationPath(ctx, `/idcodes/0/${encodeURIComponent(pass)}/balance`)
+      );
+      const balance = Number(after.body.balance);
+      const pasid = await prisma.accounts_pasids.findFirst({
+        where: { PasID: pass },
+        select: { AccountID: true },
+      });
+      const accountID = await passTopAccountId(prisma, pasid?.AccountID ?? null);
+      const acc = accountID
+        ? await prisma.accounts.findUnique({
+            where: { ID: accountID },
+            select: { account_type: true },
+          })
+        : null;
+      return [
+        ok("GET balance voor opwaarderen", ctx.unknownPassBalanceBefore === 0, "0", String(ctx.unknownPassBalanceBefore)),
+        ok("geen pas voor opwaarderen", ctx.unknownPassRowsBefore === 0, "0", String(ctx.unknownPassRowsBefore)),
+        ok("GET balance na verwerking", Number.isFinite(balance) && Math.abs(balance - 10) < 0.005, "10", String(after.body.balance ?? "geen")),
+        ok("SYSTEM account", acc?.account_type === "SYSTEM", "SYSTEM", acc?.account_type ?? "geen account"),
+      ];
+    },
+    teardown: teardownSequence,
+  },
+  {
+    id: "seq-save-bike-visible",
+    label: "Linked bike is visible on GET bikes",
+    description: "POST bike, processQueues, GET bikes contains the posted bikeid.",
+    writeMethods: ["v4 saveBike", "v4 getBikes"],
+    act: async (ctx) => {
+      await postBike(ctx, "visible");
+      await processThisRun(ctx);
+    },
+    assert: async (ctx) => {
+      const barcode = `BC_${ctx.runId}_visible`;
+      const res = await fmsHttp(ctx, "GET", v4LocationPath(ctx, "/bikes"));
+      const bikes = Array.isArray(res.body) ? (res.body as { barcode?: string }[]) : [];
+      const found = bikes.some((bike) => bike.barcode === barcode);
+      return [
+        ok("GET bikes bevat de barcode", res.ok && found, barcode, found ? barcode : `${res.status} ${bikes.length} fiets(en)`),
       ];
     },
     teardown: teardownSequence,

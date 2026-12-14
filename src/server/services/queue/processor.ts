@@ -7,7 +7,7 @@
 
 import { prisma } from "~/server/db";
 import { loadBikeparksByStallingsID, loadSectionsByExternalID } from "./bikepark-service";
-import { bikepassKey, findBikepassIds, getBikepassByPassId, updatePasidBikes, addSaldoObject } from "./account-service";
+import { bikepassKey, findBikepassIds, getBikepassByPassId, updatePasidBikes, registerLinkedBarcodes, addSaldoObject } from "./account-service";
 import {
   putManagedTransactionsBatch,
   type ManagedTransactionInput,
@@ -171,7 +171,7 @@ async function processPasids(
     tx,
     pending.map((row) => ({ siteID: row.siteID, passID: row.passID, pastype: row.pastype }))
   );
-  const ready: { queueID: number; id: string; barcode?: string; rfid?: string; rfidBike?: string; biketypeID: number }[] = [];
+  const ready: { queueID: number; id: string; siteID: string; barcode?: string; rfid?: string; rfidBike?: string; biketypeID: number }[] = [];
   for (const row of pending) {
     const key = bikepassKey(row.siteID, row.passID, row.pastype);
     let id = passIds.get(key);
@@ -192,6 +192,7 @@ async function processPasids(
     ready.push({
       queueID: row.queueID,
       id,
+      siteID: row.siteID,
       barcode: row.barcode || undefined,
       rfid: row.rfid || undefined,
       rfidBike: row.rfidBike || undefined,
@@ -200,6 +201,7 @@ async function processPasids(
   }
 
   await updatePasidBikes(tx, ready);
+  await registerLinkedBarcodes(tx, ready);
   if (ready.length > 0) {
     await model.updateMany({
       where: { ID: { in: ready.map((row) => row.queueID) } },
@@ -387,7 +389,8 @@ async function processBetalingen(
         instantToDbDateTime(row.transactionDate),
         row.paymentTypeID,
         row.bikeparkID,
-        bikepark.SiteID
+        bikepark.SiteID,
+        row.idtype
       );
 
       await model.update({
