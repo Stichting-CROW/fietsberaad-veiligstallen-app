@@ -4,7 +4,7 @@ info:
   description: |
     De API is bedoeld voor data-analisten en biedt toegang tot historische data over de bezetting en parkeertransacties. Data-analisten kunnen een account aanvragen via info@veiligstallen.nl. Vervolgens kunnen de data-eigenaren (meestal gemeenten) het account van de data-analist toegang geven tot hun data.
 
-    Dit is een andere API dan [open data en FMS](/docs/api/v4). Uitleg van de drie onderdelen: [overzicht](/docs/api).
+    Dit is een andere API dan [open data en FMS](/docs/api/fms). Uitleg van de drie onderdelen: [overzicht](/docs/api).
 
     Basispad: `/api/reporting/v4/...`.
 

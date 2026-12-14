@@ -25,7 +25,7 @@ Deze accounts zijn handmatig aangemaakt. De knop **Test data-eigenaar aanmaken**
 | FMS API v4 (permit `operator`) | `api-test` | `skm*A&oc871*` |
 | Reporting API v4 | `api-test@testgemeente.text` | `Yavc1Gwo8dzW` |
 
-Swagger op acceptatie: [FMS API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/v4) en [Reporting API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/reporting/v4).
+Swagger op acceptatie: [FMS API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/fms) en [Reporting API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/reporting/v4).
 
 Stalling: citycode `9933`, location `9933_001`, sectie `9933_001_1`. Gecontroleerd op acceptatie: FMS `GET …/bikes` met `api-test` geeft 200, reporting `GET /api/reporting/v4/occupation/organisations` met het e-mailaccount geeft 200. Het andere account op dezelfde route geeft 401. Het oude bootstrap-wachtwoord `api-test-$$` geeft 401.
 
@@ -58,7 +58,7 @@ Geef hen [wilmar-v4-api-handleiding.md](wilmar-v4-api-handleiding.md) plus:
 | Host | `https://vstfb-eu-acc-app01.azurewebsites.net` |
 | FMS API v4 | `api-test` / `skm*A&oc871*` |
 | Reporting API v4 | `api-test@testgemeente.text` / `Yavc1Gwo8dzW` |
-| Swagger FMS | `https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/v4` |
+| Swagger FMS | `https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/fms` |
 | Swagger reporting | `https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/reporting/v4` |
 | Citycode | `9933` |
 | Locationid | `9933_001` |

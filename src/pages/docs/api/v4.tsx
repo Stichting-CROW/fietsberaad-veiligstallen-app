@@ -1,8 +1,12 @@
-import React from "react";
-import FmsSwaggerDocs from "~/components/test/FmsSwaggerDocs";
+import type { GetServerSideProps } from "next";
 
-const FmsApiV4DocsPage: React.FC = () => {
-  return <FmsSwaggerDocs specUrl="/api/openapi/fms-api-v4" />;
-};
+export const getServerSideProps: GetServerSideProps = async () => ({
+  redirect: {
+    destination: "/docs/api",
+    permanent: false,
+  },
+});
 
-export default FmsApiV4DocsPage;
+export default function FmsApiV4DocsRedirect() {
+  return null;
+}
