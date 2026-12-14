@@ -37,6 +37,8 @@ type DayRow = Detail["dagtotalen"][number];
 
 const cardClassName = "rounded-lg border border-gray-200 bg-white p-4";
 const wrapClassName = "max-w-xl break-words";
+const nowrap = "whitespace-nowrap";
+const numeric = "text-right whitespace-nowrap";
 
 function SectionTitle({ children, note }: { children: React.ReactNode; note?: React.ReactNode }) {
   return (
@@ -192,9 +194,9 @@ function FoutenTab({ detail }: { detail: Detail }) {
   const columns: Column<ErrorRow>[] = [
     { header: "Wachtrij", accessor: "queue" },
     { header: "Melding", accessor: "example", className: wrapClassName },
-    { header: "Aantal", accessor: "count", className: "text-right" },
-    { header: "Eerste", accessor: (f) => formatWhen(f.firstAt) },
-    { header: "Laatste", accessor: (f) => formatWhen(f.lastAt) },
+    { header: "Aantal", accessor: "count", className: numeric },
+    { header: "Eerste", accessor: (f) => formatWhen(f.firstAt), className: nowrap },
+    { header: "Laatste", accessor: (f) => formatWhen(f.lastAt), className: nowrap },
   ];
   return <Table columns={columns} data={detail.fouten} emptyMessage="Geen wachtrijfouten in de afgelopen 7 dagen." />;
 }
@@ -202,7 +204,7 @@ function FoutenTab({ detail }: { detail: Detail }) {
 function AfgewezenTab({ detail }: { detail: Detail }) {
   const { perStatus, rows } = detail.afgewezen;
   const columns: Column<RejectedRow>[] = [
-    { header: "Tijdstip", accessor: (r) => formatWhen(r.at) },
+    { header: "Tijdstip", accessor: (r) => formatWhen(r.at), className: nowrap },
     { header: "Status", accessor: "status" },
     { header: "Login", accessor: "login" },
     { header: "Aanroep en melding", accessor: (r) => r.text.replace(/^\d{3} /, ""), className: wrapClassName },
@@ -225,18 +227,18 @@ function TransactiesTab({ detail }: { detail: Detail }) {
   const t = detail.transacties;
   const openColumns: Column<OpenVisitRow>[] = [
     { header: "Pas", accessor: "pasId" },
-    { header: "Check-in", accessor: (v) => formatWhen(v.checkin) },
+    { header: "Check-in", accessor: (v) => formatWhen(v.checkin), className: nowrap },
     { header: "Sectie", accessor: "sectieId" },
-    { header: "Leeftijd", accessor: (v) => formatAge(v.checkin) },
+    { header: "Leeftijd", accessor: (v) => formatAge(v.checkin), className: nowrap },
   ];
   const recentColumns: Column<TransactieRow>[] = [
-    { header: "Ontvangen", accessor: (r) => formatWhen(r.receivedAt) },
-    { header: "Wachtrij", accessor: (r) => <QueueChip state={r.state} /> },
-    { header: "Externaltransactionid", accessor: "externalTransactionId" },
+    { header: "Ontvangen", accessor: (r) => formatWhen(r.receivedAt), className: nowrap },
+    { header: "Wachtrij", accessor: (r) => <QueueChip state={r.state} />, className: nowrap },
+    { header: "Externaltransactionid", accessor: "externalTransactionId", className: nowrap },
     { header: "Pas", accessor: "pasId" },
-    { header: "Check-in", accessor: (r) => formatWhen(r.checkin) },
-    { header: "Check-out", accessor: (r) => (r.checkout ? formatWhen(r.checkout) : "open") },
-    { header: "Stallingskosten", accessor: (r) => formatEuro(r.stallingskosten), className: "text-right" },
+    { header: "Check-in", accessor: (r) => formatWhen(r.checkin), className: nowrap },
+    { header: "Check-out", accessor: (r) => (r.checkout ? formatWhen(r.checkout) : "open"), className: nowrap },
+    { header: "Stallingskosten", accessor: (r) => formatEuro(r.stallingskosten), className: numeric },
     { header: "Foutmelding", accessor: "error", className: wrapClassName },
   ];
   return (
@@ -272,9 +274,9 @@ function BezettingTab({ detail }: { detail: Detail }) {
   const columns: Column<SectionRow>[] = [
     { header: "Sectie", accessor: "titel" },
     { header: "Extern id", accessor: "externalId" },
-    { header: "Bezetting", accessor: "bezetting", className: "text-right" },
-    { header: "Capaciteit", accessor: "capaciteit", className: "text-right" },
-    { header: "Open bezoeken", accessor: "openVisits", className: "text-right" },
+    { header: "Bezetting", accessor: "bezetting", className: numeric },
+    { header: "Capaciteit", accessor: "capaciteit", className: numeric },
+    { header: "Open bezoeken", accessor: "openVisits", className: numeric },
     {
       header: "Verschil",
       accessor: (s) => <span className={s.verschil !== 0 ? "font-medium text-amber-700" : undefined}>{s.verschil}</span>,
@@ -305,24 +307,24 @@ function BezettingTab({ detail }: { detail: Detail }) {
 function FinancieelTab({ detail }: { detail: Detail }) {
   const f = detail.financieel;
   const transactionColumns: Column<FinancialRow>[] = [
-    { header: "Datum", accessor: (r) => formatWhen(r.at) },
+    { header: "Datum", accessor: (r) => formatWhen(r.at), className: nowrap },
     { header: "Code", accessor: "code" },
-    { header: "Bedrag", accessor: (r) => formatEuro(r.amount), className: "text-right" },
+    { header: "Bedrag", accessor: (r) => formatEuro(r.amount), className: numeric },
     { header: "Account", accessor: "accountId" },
     { header: "Transactie", accessor: "transactionId" },
   ];
   const betalingColumns: Column<BetalingRow>[] = [
-    { header: "Ontvangen", accessor: (r) => formatWhen(r.receivedAt) },
+    { header: "Ontvangen", accessor: (r) => formatWhen(r.receivedAt), className: nowrap },
     { header: "Pas", accessor: "passId" },
-    { header: "Bedrag", accessor: (r) => formatEuro(r.amount), className: "text-right" },
-    { header: "Status", accessor: (r) => <QueueChip state={r.state} /> },
+    { header: "Bedrag", accessor: (r) => formatEuro(r.amount), className: numeric },
+    { header: "Status", accessor: (r) => <QueueChip state={r.state} />, className: nowrap },
     { header: "Foutmelding", accessor: "error", className: wrapClassName },
   ];
   const koppelingColumns: Column<KoppelingRow>[] = [
-    { header: "Ontvangen", accessor: (r) => formatWhen(r.receivedAt) },
+    { header: "Ontvangen", accessor: (r) => formatWhen(r.receivedAt), className: nowrap },
     { header: "Pas", accessor: "passId" },
     { header: "Fiets", accessor: "barcode" },
-    { header: "Status", accessor: (r) => <QueueChip state={r.state} /> },
+    { header: "Status", accessor: (r) => <QueueChip state={r.state} />, className: nowrap },
     { header: "Foutmelding", accessor: "error", className: wrapClassName },
   ];
   return (
@@ -387,14 +389,14 @@ function DagtotalenTab({ detail }: { detail: Detail }) {
       accessor: (d) =>
         new Date(`${d.day}T12:00:00Z`).toLocaleDateString("nl-NL", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }),
     },
-    { header: "Ontvangen", accessor: "ontvangen", className: "text-right" },
-    { header: "Check-ins", accessor: "checkins", className: "text-right" },
-    { header: "Check-outs", accessor: "checkouts", className: "text-right" },
-    { header: "Fouten", accessor: "fouten", className: "text-right" },
-    { header: "Afgewezen", accessor: "afgewezen", className: "text-right" },
-    { header: "Opwaarderingen", accessor: "opwaarderingen", className: "text-right" },
-    { header: "Opwaardering bedrag", accessor: (d) => formatEuro(d.opwaarderingBedrag), className: "text-right" },
-    { header: "Stallingskosten", accessor: (d) => formatEuro(d.stallingskosten), className: "text-right" },
+    { header: "Ontvangen", accessor: "ontvangen", className: numeric },
+    { header: "Check-ins", accessor: "checkins", className: numeric },
+    { header: "Check-outs", accessor: "checkouts", className: numeric },
+    { header: "Fouten", accessor: "fouten", className: numeric },
+    { header: "Afgewezen", accessor: "afgewezen", className: numeric },
+    { header: "Opwaarderingen", accessor: "opwaarderingen", className: numeric },
+    { header: "Opwaardering bedrag", accessor: (d) => formatEuro(d.opwaarderingBedrag), className: numeric },
+    { header: "Stallingskosten", accessor: (d) => formatEuro(d.stallingskosten), className: numeric },
   ];
   return (
     <div className="flex flex-col gap-4">

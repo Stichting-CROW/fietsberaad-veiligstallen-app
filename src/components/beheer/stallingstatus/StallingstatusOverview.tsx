@@ -51,15 +51,15 @@ const StallingstatusOverviewComponent: React.FC = () => {
   const total = data?.stallingen.length ?? 0;
 
   const columns: Column<StallingstatusOverviewRow>[] = [
-    { header: "Status", accessor: (row) => <StatusChip status={row.status} reasons={row.reasons} /> },
+    { header: "Status", accessor: (row) => <StatusChip status={row.status} reasons={row.reasons} />, className: "whitespace-nowrap" },
     { header: "Stalling", accessor: "title" },
     { header: "Plaats", accessor: "plaats" },
-    { header: "StallingsID", accessor: "stallingsId" },
+    { header: "StallingsID", accessor: "stallingsId", className: "whitespace-nowrap" },
     { header: "Exploitant", accessor: "exploitant" },
-    { header: "Laatste bericht", accessor: (row) => formatRecent(row.lastMessageAt) },
-    { header: "Stalling", accessor: (row) => row.lastHour.stalling, className: "text-right" },
-    { header: "Saldo", accessor: (row) => row.lastHour.saldo, className: "text-right" },
-    { header: "Overig", accessor: (row) => row.lastHour.overig, className: "text-right" },
+    { header: "Laatste bericht", accessor: (row) => formatRecent(row.lastMessageAt), className: "whitespace-nowrap" },
+    { header: "Stalling", accessor: (row) => row.lastHour.stalling, className: "text-right whitespace-nowrap" },
+    { header: "Saldo", accessor: (row) => row.lastHour.saldo, className: "text-right whitespace-nowrap" },
+    { header: "Overig", accessor: (row) => row.lastHour.overig, className: "text-right whitespace-nowrap" },
   ];
 
   return (
@@ -108,7 +108,7 @@ const StallingstatusOverviewComponent: React.FC = () => {
             </select>
           </FilterField>
         )}
-        <FilterField label="Tonen" htmlFor="stallingstatusTonen" className="w-72">
+        <FilterField label="Tonen" htmlFor="stallingstatusTonen" className="w-80">
           <select
             id="stallingstatusTonen"
             className={filterControlClassName}
