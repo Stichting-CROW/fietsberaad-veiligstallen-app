@@ -23,15 +23,17 @@ flowchart LR
 
 ## Users and access
 
-The rule follows `src/pages/api/reports/controles.ts`.
+The rule follows `src/pages/api/reports/controles.ts`: Fietsberaad, then exploitant (organisation type `exploitant`), and every other organisation as a gemeente.
 
 | Session | Sees | Operator filter |
 | --- | --- | --- |
-| Fietsberaad (`activeContactId === "1"`) | every stalling | yes, dropdown of exploitanten plus "alle" |
+| Fietsberaad (`activeContactId === "1"`) | every stalling | yes, dropdown of all exploitanten plus "alle" |
 | Exploitant | stallingen with `fietsenstallingen.ExploitantID` = their organisation | no |
-| Gemeente | no menu item, API returns 403 | n/a |
+| Gemeente | stallingen with `fietsenstallingen.SiteID` = their organisation (their data-owner stallingen), whoever operates them | yes, dropdown of the exploitanten of their own stallingen plus "alle" |
 
-The API applies the scope itself. An exploitant that sends another `exploitantId` gets their own list. A detail URL for a stalling outside the scope returns 404, not 403, so it does not reveal that the stalling exists.
+A gemeente sees the same page, tabs and status as Fietsberaad, limited to its own stallingen. That includes the queue errors and messages the operator sent for those stallingen, and the financial tab: the money belongs to the gemeente's own pass holders.
+
+The API applies the scope itself. A gemeente or exploitant that sends an `exploitantId` outside their list gets their own full list. A detail URL for a stalling outside the scope returns 404, not 403, so it does not reveal that the stalling exists.
 
 ## Pages
 
@@ -112,7 +114,7 @@ The open-visit rule counts old-API visits on every stalling, also one that never
 | Field | Table | Join / filter |
 | --- | --- | --- |
 | Stalling, place, StallingsID | `fietsenstallingen` | `Title`, `Plaats`, `StallingsID`, `ExploitantID`, `BronBezettingsdata` |
-| Exploitant name | `contacts` | `ID = ExploitantID` |
+| Exploitant name | `contacts` | `ID = ExploitantID`; empty `ExploitantID` shows the gemeente itself as operator |
 | Managed queue | `new_wachtrij_managed_transacties` | `bikeparkID = StallingsID` (indexed) |
 | Payment queue | `new_wachtrij_betalingen` | `bikeparkID = StallingsID` |
 | Bike-link queue | `new_wachtrij_pasids` | `bikeparkID = StallingsID` |
@@ -157,7 +159,7 @@ Returns the header, the chain strip and the three tab lists in one response (eac
 ## Menu and routing
 
 - `VSMenuTopic.Stallingstatus = "stallingstatus"` in `src/types/index.ts`.
-- Menu item **Stallingstatus** in `LeftMenuFietsberaad` and `LeftMenuExploitant`, not in `LeftMenuGemeente`.
+- Menu item **Stallingstatus** in `LeftMenuFietsberaad`, `LeftMenuExploitant` and `LeftMenuGemeente`.
 - The beheer page switch renders the overview; the detail page is its own route under `src/pages/beheer/stallingstatus/[stallingsId].tsx`.
 - Dutch UI copy throughout.
 
@@ -171,13 +173,12 @@ The dashboard makes both outcomes visible: the "open bezoeken zonder externaltra
 
 - Writing anything from this page (retry, manual check-out, replaying error rows). The queue screen keeps its own actions.
 - Alerts by e-mail.
-- Gemeente access. Can be added later with `SiteID` as the scope.
 
 ## Tests
 
-- Scope: Fietsberaad sees all stallingen and the operator filter narrows the list; an exploitant only receives their own, also when sending another `exploitantId`; a detail URL outside the scope returns 404.
+- Scope: Fietsberaad sees all stallingen and the operator filter narrows the list; a gemeente only receives stallingen with its `SiteID`, its dropdown lists only the exploitanten of those stallingen, and another `exploitantId` does not widen the list; an exploitant only receives their own, also when sending another `exploitantId`; a detail URL outside the scope returns 404 for each.
 - Status: unit tests for the rule function on prepared counts (error wins over attention, 5-minute boundary, 7-day window, occupation only for `FMS`, open visits only with v4 traffic).
-- Browser check as a Fietsberaad user on acceptance: change the operator filter, open one stalling, open each tab.
+- Browser check on acceptance as a Fietsberaad user (change the operator filter, open one stalling, open each tab) and as a gemeente user (only its own stallingen, dropdown limited to their exploitanten, another gemeente's detail URL gives 404).
 
 ## Open questions
 
