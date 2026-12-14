@@ -79,7 +79,7 @@ const ParkingEditTarieven = ({
             disabled={!canEdit}
             options={[
               { value: "veiligstallen", label: "VeiligStallen" },
-              { value: "fms", label: "FMS" },
+              { value: "fms", label: "FMS (extern)" },
             ]}
           />
         </div>
