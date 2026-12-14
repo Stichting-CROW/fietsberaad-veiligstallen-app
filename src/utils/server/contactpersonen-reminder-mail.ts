@@ -109,6 +109,29 @@ export async function logSentReminderEmail(entry: {
   });
 }
 
+/** Latest reminder send per data-eigenaar (contact), ISO timestamps. Contacts with no send are omitted. */
+export async function getLastReminderSentByContact(): Promise<Record<string, string>> {
+  try {
+    const rows = await prisma.contacts_controlemails.groupBy({
+      by: ["contact_id"],
+      _max: { sentAt: true },
+    });
+    const result: Record<string, string> = {};
+    for (const row of rows) {
+      if (row._max.sentAt) {
+        result[row.contact_id] = row._max.sentAt.toISOString();
+      }
+    }
+    return result;
+  } catch (e) {
+    // The log table is created by migration 20261119150000. Until that runs, keep the frequency page usable.
+    console.error(
+      `getLastReminderSentByContact - error: ${e instanceof Error ? e.message : String(e)}`
+    );
+    return {};
+  }
+}
+
 function formatStallingName(name: string, status: string | null): string {
   if (status === "aanm") return `${name} (aanmelding)`;
   return name;
