@@ -1,27 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import {
-  Alert,
-  Box,
-  Button,
-  FormControl,
-  FormControlLabel,
-  InputLabel,
-  MenuItem,
-  Paper,
-  Select,
-  Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { FiRefreshCw } from "react-icons/fi";
 import { LoadingSpinner } from "../common/LoadingSpinner";
-import type { StallingstatusOverview } from "~/types/stallingstatus";
-import { StatusChip, formatRecent } from "./format";
+import { Button } from "~/components/common/Button";
+import { PageHeader } from "~/components/common/PageHeader";
+import { FilterBar, FilterField, filterControlClassName } from "~/components/common/FilterBar";
+import { SearchFilter } from "~/components/common/SearchFilter";
+import { Table, type Column } from "~/components/common/Table";
+import type { StallingstatusOverview, StallingstatusOverviewRow } from "~/types/stallingstatus";
+import { ErrorMessage, StatusChip, formatRecent } from "./format";
 
 const StallingstatusOverviewComponent: React.FC = () => {
   const router = useRouter();
@@ -61,101 +48,98 @@ const StallingstatusOverviewComponent: React.FC = () => {
     });
   }, [data, onlyV4, search]);
 
-  const hidden = (data?.stallingen.length ?? 0) - rows.length;
+  const total = data?.stallingen.length ?? 0;
+
+  const columns: Column<StallingstatusOverviewRow>[] = [
+    { header: "Status", accessor: (row) => <StatusChip status={row.status} reasons={row.reasons} /> },
+    { header: "Stalling", accessor: "title" },
+    { header: "Plaats", accessor: "plaats" },
+    { header: "StallingsID", accessor: "stallingsId" },
+    { header: "Exploitant", accessor: "exploitant" },
+    { header: "Laatste bericht", accessor: (row) => formatRecent(row.lastMessageAt) },
+    { header: "Stalling", accessor: (row) => row.lastHour.stalling, className: "text-right" },
+    { header: "Saldo", accessor: (row) => row.lastHour.saldo, className: "text-right" },
+    { header: "Overig", accessor: (row) => row.lastHour.overig, className: "text-right" },
+  ];
 
   return (
-    <Box sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
-      <Typography variant="h4">Stallingstatus</Typography>
-      <Typography>
-        Per stalling of de berichten van de exploitant goed binnenkomen en verwerkt worden. De aantallen per uur zijn
-        berichten die in het afgelopen uur zijn ontvangen.
-      </Typography>
+    <div>
+      <PageHeader
+        title="Stallingstatus"
+        description="Per stalling of de berichten van de exploitant goed binnenkomen en verwerkt worden. De aantallen per uur zijn berichten die in het afgelopen uur zijn ontvangen."
+        actions={
+          <Button variant="secondary" icon={FiRefreshCw} onClick={() => void load()} disabled={loading}>
+            Vernieuwen
+          </Button>
+        }
+      />
 
-      <Paper variant="outlined" sx={{ p: 2, display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center" }}>
+      <FilterBar
+        onReset={() => {
+          setSearch("");
+          setExploitantId("");
+          setOnlyV4(true);
+        }}
+        canReset={!!search || !!exploitantId || !onlyV4}
+      >
+        <SearchFilter
+          id="stallingstatusSearch"
+          label="Zoeken"
+          placeholder="Stalling, plaats, StallingsID of exploitant"
+          value={search}
+          onChange={setSearch}
+          className="w-72"
+          inputClassName={filterControlClassName}
+        />
         {data && data.exploitanten.length > 0 && (
-          <FormControl size="small" sx={{ minWidth: 220 }}>
-            <InputLabel id="stallingstatus-exploitant">Exploitant</InputLabel>
-            <Select
-              labelId="stallingstatus-exploitant"
-              label="Exploitant"
+          <FilterField label="Exploitant" htmlFor="stallingstatusExploitant">
+            <select
+              id="stallingstatusExploitant"
+              className={filterControlClassName}
               value={exploitantId}
               onChange={(e) => setExploitantId(e.target.value)}
             >
-              <MenuItem value="">alle</MenuItem>
+              <option value="">Alle exploitanten</option>
               {data.exploitanten.map((e) => (
-                <MenuItem key={e.id} value={e.id}>
+                <option key={e.id} value={e.id}>
                   {e.name}
-                </MenuItem>
+                </option>
               ))}
-            </Select>
-          </FormControl>
+            </select>
+          </FilterField>
         )}
-        <TextField size="small" label="Zoeken" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <FormControlLabel
-          control={<Switch checked={onlyV4} onChange={(e) => setOnlyV4(e.target.checked)} />}
-          label="Alleen met v4-verkeer of een probleem"
-        />
-        <Box sx={{ flexGrow: 1 }} />
-        <Typography variant="body2" color="text.secondary">
-          {rows.length} stallingen{hidden > 0 ? `, ${hidden} verborgen` : ""}
-        </Typography>
-        <Button variant="outlined" onClick={() => void load()} disabled={loading}>
-          Vernieuwen
-        </Button>
-      </Paper>
+        <FilterField label="Tonen" htmlFor="stallingstatusTonen" className="w-72">
+          <select
+            id="stallingstatusTonen"
+            className={filterControlClassName}
+            value={onlyV4 ? "v4" : "alle"}
+            onChange={(e) => setOnlyV4(e.target.value === "v4")}
+          >
+            <option value="v4">Alleen met v4-verkeer of een probleem</option>
+            <option value="alle">Alle stallingen</option>
+          </select>
+        </FilterField>
+      </FilterBar>
 
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && <ErrorMessage>{error}</ErrorMessage>}
       {loading && !data ? (
-        <LoadingSpinner />
+        <LoadingSpinner message="Stallingstatus laden" />
       ) : (
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Status</TableCell>
-              <TableCell>Stalling</TableCell>
-              <TableCell>Plaats</TableCell>
-              <TableCell>StallingsID</TableCell>
-              <TableCell>Exploitant</TableCell>
-              <TableCell>Laatste bericht</TableCell>
-              <TableCell align="right">Stalling</TableCell>
-              <TableCell align="right">Saldo</TableCell>
-              <TableCell align="right">Overig</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow
-                key={row.stallingsId}
-                hover
-                sx={{ cursor: "pointer" }}
-                onClick={() => void router.push(`/beheer/stallingstatus/${encodeURIComponent(row.stallingsId)}`)}
-              >
-                <TableCell>
-                  <StatusChip status={row.status} reasons={row.reasons} />
-                </TableCell>
-                <TableCell>{row.title}</TableCell>
-                <TableCell>{row.plaats}</TableCell>
-                <TableCell>{row.stallingsId}</TableCell>
-                <TableCell>{row.exploitant}</TableCell>
-                <TableCell>{formatRecent(row.lastMessageAt)}</TableCell>
-                <TableCell align="right">{row.lastHour.stalling}</TableCell>
-                <TableCell align="right">{row.lastHour.saldo}</TableCell>
-                <TableCell align="right">{row.lastHour.overig}</TableCell>
-              </TableRow>
-            ))}
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={9}>
-                  <Typography variant="body2" color="text.secondary">
-                    Geen stallingen gevonden.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+        <>
+          <p className="text-sm text-gray-500">
+            {rows.length} {rows.length === 1 ? "stalling" : "stallingen"}
+            {rows.length !== total && ` (van ${total})`}
+          </p>
+          <Table
+            columns={columns}
+            data={rows}
+            className="mt-2"
+            onRowClick={(row) => void router.push(`/beheer/stallingstatus/${encodeURIComponent(row.stallingsId)}`)}
+            emptyMessage="Geen stallingen gevonden."
+          />
+        </>
       )}
-    </Box>
+    </div>
   );
 };
 

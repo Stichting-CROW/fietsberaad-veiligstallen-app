@@ -1,5 +1,5 @@
 import React from "react";
-import { Chip, Tooltip } from "@mui/material";
+import { Badge, type BadgeColor } from "~/components/common/Badge";
 import type { ChainStepState, QueueRowState, StallingStatus } from "~/types/stallingstatus";
 
 const TZ = "Europe/Amsterdam";
@@ -45,31 +45,33 @@ export function formatAge(value: string | null | undefined): string {
   return formatSeconds(Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000)));
 }
 
-const STATUS_COLOR: Record<StallingStatus, "error" | "warning" | "success"> = {
-  fout: "error",
-  aandacht: "warning",
-  "in orde": "success",
+const STATUS_COLOR: Record<StallingStatus, BadgeColor> = {
+  fout: "red",
+  aandacht: "amber",
+  "in orde": "green",
 };
 
 export function StatusChip({ status, reasons }: { status: StallingStatus; reasons?: string[] }) {
   const label = reasons && reasons.length > 0 && status !== "in orde" ? `${status} (${reasons.length})` : status;
-  const chip = <Chip size="small" color={STATUS_COLOR[status]} label={label} />;
-  if (!reasons || reasons.length === 0) return chip;
   return (
-    <Tooltip title={reasons.join(", ")}>
-      <span>{chip}</span>
-    </Tooltip>
+    <span title={reasons && reasons.length > 0 ? reasons.join(", ") : undefined}>
+      <Badge color={STATUS_COLOR[status]}>{label}</Badge>
+    </span>
   );
 }
 
-const QUEUE_COLOR: Record<QueueRowState, "default" | "success" | "error"> = {
-  wacht: "default",
-  verwerkt: "success",
-  fout: "error",
+const QUEUE_COLOR: Record<QueueRowState, BadgeColor> = {
+  wacht: "gray",
+  verwerkt: "green",
+  fout: "red",
 };
 
 export function QueueChip({ state }: { state: QueueRowState }) {
-  return <Chip size="small" variant="outlined" color={QUEUE_COLOR[state]} label={state} />;
+  return <Badge color={QUEUE_COLOR[state]}>{state}</Badge>;
+}
+
+export function ErrorMessage({ children }: { children: React.ReactNode }) {
+  return <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{children}</div>;
 }
 
 export const CHAIN_COLOR: Record<ChainStepState, string> = {
