@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import type { ApiTestSection } from '~/types/test';
 import { TestStatus } from '~/types/test';
+import { FiPlay } from 'react-icons/fi';
+import { Button } from '~/components/common/Button';
+import { PageHeader } from '~/components/common/PageHeader';
 
 const getStatusColors = (status: TestStatus) => {
   switch (status) {
@@ -174,15 +177,14 @@ const DatabaseApiTest: React.FC = () => {
 
   return (
     <div className="p-4">
-      <h1 className="text-2xl font-bold mb-4">Database API Test</h1>
-      
-      <button
-        onClick={runAllTests}
-        disabled={isLoadingAll}
-        className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded mb-4"
-      >
-        {isLoadingAll ? 'Running All Tests...' : 'Run All Tests'}
-      </button>
+      <PageHeader
+        title="Database API Test"
+        actions={
+          <Button icon={FiPlay} onClick={runAllTests} disabled={isLoadingAll}>
+            {isLoadingAll ? 'Running All Tests...' : 'Run All Tests'}
+          </Button>
+        }
+      />
 
       <div className="space-y-4 max-w-4xl mx-auto">
         {apiSections.map((section) => (
@@ -208,13 +210,13 @@ const DatabaseApiTest: React.FC = () => {
                 )}
               </div>
               <div className="flex items-center space-x-2">
-                <button
+                <Button
+                  size="sm"
                   onClick={() => runTests(section.endpoint, section.name)}
                   disabled={section.isLoading}
-                  className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-1 px-3 rounded text-sm"
                 >
                   {section.isLoading ? 'Running...' : 'Run Tests'}
-                </button>
+                </Button>
                 <button
                   onClick={() => toggleSection(section.name)}
                   className="text-blue-500 hover:text-blue-700 text-sm"

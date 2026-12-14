@@ -6,6 +6,7 @@ import type { VSFietstype } from '~/types/fietstypen';
 import type { VSmodules_contacts } from '~/types/modules-contacts';
 import { useFietsenstallingtypen } from '~/hooks/useFietsenstallingtypen';
 import { useExploitanten } from '~/hooks/useExploitanten';
+import { Button } from '~/components/common/Button';
 
 type AbonnementsvormEditProps = {
   id: number | 'new';
@@ -477,21 +478,12 @@ const AbonnementsvormEdit: React.FC<AbonnementsvormEditProps> = ({ id, onClose }
         </div>
 
         <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => onClose(false)}
-            className="px-4 py-2 border rounded-md hover:bg-gray-100"
-            disabled={isSaving}
-          >
+          <Button variant="secondary" onClick={() => onClose(false)} disabled={isSaving}>
             Annuleren
-          </button>
-          <button
-            type="submit"
-            className="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={!canSave || isSaving}
-          >
+          </Button>
+          <Button type="submit" disabled={!canSave || isSaving}>
             {isSaving ? 'Opslaan...' : 'Opslaan'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

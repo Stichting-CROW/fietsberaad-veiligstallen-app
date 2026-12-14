@@ -7,7 +7,8 @@ import FormTimeInput from "~/components/Form/FormTimeInput";
 import ContactEditLogo from "~/components/contact/ContactEditLogo";
 import SectionBlockEdit from "~/components/SectionBlock";
 import PageTitle from "~/components/PageTitle";
-import Button from '@mui/material/Button';
+import { Button } from '~/components/common/Button';
+import { FiArrowLeft } from 'react-icons/fi';
 import { useSession } from "next-auth/react";
 
 import { type VSContactGemeente, VSContactItemType } from '~/types/contacts';
@@ -591,6 +592,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
                         </Button>
                         <Button
                             key="b-3"
+                            variant="secondary"
+                            icon={props.onClose ? FiArrowLeft : undefined}
                             className="ml-2 mt-3 sm:mt-0"
                             onClick={() => {
                                 handleReset();
@@ -608,6 +611,8 @@ const GemeenteEdit = (props: GemeenteEditProps) => {
                 {!isEditing && props.onClose && (
                     <Button
                         key="b-4"
+                        variant="secondary"
+                        icon={FiArrowLeft}
                         className="ml-2 mt-3 sm:mt-0"
                         onClick={() => props.onClose && props.onClose(isDataChanged())}
                     >

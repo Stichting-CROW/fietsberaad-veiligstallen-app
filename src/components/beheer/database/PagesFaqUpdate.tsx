@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { FiDownload } from 'react-icons/fi';
+import { Button } from '~/components/common/Button';
 
 interface PagesFaqUpdateComponentProps {
   title?: string;
@@ -138,39 +140,15 @@ const PagesFaqUpdateComponent: React.FC<PagesFaqUpdateComponentProps> = ({ title
       <h2 className="text-xl font-semibold mb-3">{title}</h2>
 
       <div className="flex flex-col sm:flex-row gap-4 mb-4">
-        <button
-          onClick={handleCheck}
-          disabled={isLoading}
-          className={`px-4 py-2 rounded-md text-white ${
-            isLoading 
-              ? 'bg-gray-400 cursor-not-allowed' 
-              : 'bg-blue-500 hover:bg-blue-700'
-          }`}
-        >
+        <Button onClick={handleCheck} disabled={isLoading}>
           Check & Fix
-        </button>
-        <button
-          onClick={handlePaginaReport}
-          disabled={isLoading}
-          className={`px-4 py-2 rounded-md text-white ${
-            isLoading 
-              ? 'bg-gray-400 cursor-not-allowed' 
-              : 'bg-green-500 hover:bg-green-700'
-          }`}
-        >
+        </Button>
+        <Button variant="secondary" icon={FiDownload} onClick={handlePaginaReport} disabled={isLoading}>
           Pagina overzicht
-        </button>
-        <button
-          onClick={handleFaqReport}
-          disabled={isLoading}
-          className={`px-4 py-2 rounded-md text-white ${
-            isLoading
-              ? 'bg-gray-400 cursor-not-allowed' 
-              : 'bg-purple-500 hover:bg-purple-700'
-          }`}
-        >
+        </Button>
+        <Button variant="secondary" icon={FiDownload} onClick={handleFaqReport} disabled={isLoading}>
           FAQ overzicht
-        </button>
+        </Button>
       </div>
 
       <div className="mt-4 min-h-[1.25rem]">

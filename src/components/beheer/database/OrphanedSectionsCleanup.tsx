@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { userHasRight } from '~/types/utils';
 import { VSSecurityTopic } from '~/types/securityprofile';
+import { Button } from '~/components/common/Button';
+import { FiTrash2 } from 'react-icons/fi';
+import { notifyError } from '~/utils/client/notifications';
 
 interface OrphanedSectionsCleanupProps {
   title?: string;
@@ -94,7 +97,7 @@ const OrphanedSectionsCleanup: React.FC<OrphanedSectionsCleanupProps> = ({
 
   const handleCleanup = async () => {
     if (!hasFietsberaadSuperadmin) {
-      alert('Alleen fietsberaad superadmins mogen deze actie uitvoeren.');
+      notifyError('Alleen fietsberaad superadmins mogen deze actie uitvoeren.');
       return;
     }
 
@@ -164,18 +167,15 @@ const OrphanedSectionsCleanup: React.FC<OrphanedSectionsCleanupProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row">
-          <button
+          <Button
+            variant="danger"
+            icon={FiTrash2}
             onClick={handleCleanup}
             disabled={isLoading || !hasFietsberaadSuperadmin}
-            className={`px-4 py-2 rounded-md text-white ${
-              isLoading || !hasFietsberaadSuperadmin
-                ? 'bg-gray-400 cursor-not-allowed' 
-                : 'bg-red-500 hover:bg-red-700'
-            }`}
             title={!hasFietsberaadSuperadmin ? 'Alleen beschikbaar voor fietsberaad superadmins' : ''}
           >
             Opruimen secties
-          </button>
+          </Button>
         </div>
 
         <div className="mt-4 min-h-[1.25rem]">

@@ -1,5 +1,6 @@
 import React from 'react';
 import { FiMail } from 'react-icons/fi';
+import { buttonClassName } from '~/components/common/Button';
 
 interface HomeInfoComponentProps {
    gemeentenaam: string | undefined;
@@ -40,9 +41,9 @@ const HomeInfoComponent: React.FC<HomeInfoComponentProps> = ({ gemeentenaam }) =
           <span className="text-sm font-medium text-slate-700">Feedback of vragen?</span>
           <a
             href="mailto:info@veiligstallen.nl"
-            className="inline-flex items-center gap-2 rounded-full bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2"
+            className={buttonClassName('primary')}
           >
-            <FiMail className="h-4 w-4" />
+            <FiMail className="h-4 w-4" aria-hidden />
             Mail ons op info@veiligstallen.nl
           </a>
         </div>

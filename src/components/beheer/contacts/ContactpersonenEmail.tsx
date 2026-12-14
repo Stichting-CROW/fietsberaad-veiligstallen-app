@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
+import { Button } from "~/components/common/Button";
+import { FiArrowLeft } from "react-icons/fi";
 import Modal from "~/components/Modal";
 import FormInput from "~/components/Form/FormInput";
 import TipTapEditor from "~/components/common/TipTapEditor";
@@ -498,27 +500,21 @@ const ContactpersonenEmail: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => setShowPreviewModal(true)}
-              className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
             >
               Preview e-mail
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
               onClick={openTestMailConfirmModal}
-              className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
             >
               Zend een testmail
-            </button>
-            <button
-              type="button"
-              onClick={openConfirmModal}
-              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700"
-            >
+            </Button>
+            <Button onClick={openConfirmModal}>
               Verzend aan geselecteerde contactpersonen
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -529,13 +525,13 @@ const ContactpersonenEmail: React.FC = () => {
             E-mail succesvol verzonden. Je hebt een kopie gekregen van alle
             e-mails op het e-mailadres waarmee je bent ingelogd
           </p>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            className="mt-6"
             onClick={() => setStep(1)}
-            className="mt-6 inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
           >
             Nog een e-mail versturen
-          </button>
+          </Button>
         </div>
       )}
 
@@ -566,21 +562,18 @@ const ContactpersonenEmail: React.FC = () => {
               <strong>{session?.user?.email ?? "..."}</strong>.
             </p>
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => setShowTestMailConfirmModal(false)}
-                className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
               >
                 Annuleren
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={sendTestMail}
                 disabled={sendingTest}
-                className="px-4 py-2 border border-transparent rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
               >
                 {sendingTest ? "Verzenden..." : "OK, verzend de testmail"}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
@@ -597,13 +590,13 @@ const ContactpersonenEmail: React.FC = () => {
               />
             </div>
             <div className="flex justify-end">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                icon={FiArrowLeft}
                 onClick={() => setShowPreviewModal(false)}
-                className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
               >
                 Terug naar bewerken
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
@@ -640,21 +633,18 @@ const ContactpersonenEmail: React.FC = () => {
               </div>
             )}
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => setShowConfirmModal(false)}
-                className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
               >
                 Annuleren
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={sendMail}
                 disabled={sending}
-                className="px-4 py-2 border border-transparent rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
               >
                 {sending ? "Verzenden..." : "Verzend de e-mail"}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>

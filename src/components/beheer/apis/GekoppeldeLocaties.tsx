@@ -9,6 +9,9 @@ import {
 } from "~/types/fms-permits";
 import { VSSecurityTopic } from "~/types/securityprofile";
 import { getSecurityRights } from "~/utils/client/security-profile-tools";
+import { Button } from "~/components/common/Button";
+import { IconButton } from "~/components/common/IconButton";
+import { FiTrash2 } from "react-icons/fi";
 
 function arraysEqual(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -252,17 +255,15 @@ const GekoppeldeLocaties: React.FC = () => {
                       <tr key={p.ID} className="hover:bg-gray-50/50">
                         <td className="px-3 py-2 align-middle">
                           {rights.delete && (
-                            <button
-                              type="button"
-                              title="Verwijderen"
-                              className="rounded p-1 text-red-600 hover:bg-red-50"
+                            <IconButton
+                              icon={FiTrash2}
+                              label="Verwijderen"
+                              variant="danger"
                               onClick={(e) => {
                                 setDeleteAnchorEl(e.currentTarget);
                                 setPermitToDelete(p.ID);
                               }}
-                            >
-                              ✕
-                            </button>
+                            />
                           )}
                         </td>
                         <td className="px-3 py-2 align-middle text-gray-800">
@@ -283,14 +284,13 @@ const GekoppeldeLocaties: React.FC = () => {
                         ))}
                         <td className="px-3 py-2 align-middle">
                           {canSave && (
-                            <button
-                              type="button"
-                              className="rounded border border-sky-600 bg-white px-2 py-1 text-xs text-sky-700 hover:bg-sky-50 disabled:opacity-50"
+                            <Button
+                              size="sm"
                               disabled={savingRowId === p.ID}
                               onClick={() => void handleSaveRow(p.ID)}
                             >
                               {savingRowId === p.ID ? "..." : "Opslaan"}
-                            </button>
+                            </Button>
                           )}
                         </td>
                       </tr>
@@ -366,13 +366,9 @@ const GekoppeldeLocaties: React.FC = () => {
               ))}
             </fieldset>
 
-            <button
-              type="submit"
-              disabled={creating}
-              className="rounded bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
-            >
+            <Button type="submit" disabled={creating}>
               {creating ? "Opslaan..." : "Opslaan"}
-            </button>
+            </Button>
           </form>
         </section>
       )}

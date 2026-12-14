@@ -3,6 +3,7 @@ import BikeparkSelect from '../reports/BikeparkSelect'; // Adjust the import pat
 import { type CacheParams, type CacheStatus, type CacheActions, type CacheResult } from "~/backend/services/database-service";
 import moment from 'moment';
 import { type VSFietsenstallingLijst } from '~/types/fietsenstallingen';
+import { Button } from '~/components/common/Button';
 
 interface CacheTableComponentProps {
   title: string;
@@ -224,32 +225,20 @@ const CacheTableComponent: React.FC<CacheTableComponentProps> = ({ title, cacheE
       <div className="flex flex-row space-x-2">
         {cacheStatus?.status==='available' ? (
           <>
-            <button
-              onClick={() => handleProcessCache('update')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Cache Tabel Vullen{!allBikeparks && selectedBikeparkIDs.length > 0 ? ` met ${selectedBikeparkIDs.length} stallingen` : ''}
-            </button> 
-            <button
-              onClick={() => handleProcessCache('clear')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Cache Tabel Leegmaken
-            </button> 
-            <button
-              onClick={() => handleProcessCache('droptable')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Verwijder Cache Tabel
-            </button>
+            <Button onClick={() => handleProcessCache('update')} className="w-64">
+              Cache tabel vullen{!allBikeparks && selectedBikeparkIDs.length > 0 ? ` met ${selectedBikeparkIDs.length} stallingen` : ''}
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessCache('clear')} className="w-64">
+              Cache tabel leegmaken
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessCache('droptable')} className="w-64">
+              Verwijder cache tabel
+            </Button>
           </>
         ) : (
-          <button
-            onClick={() => handleProcessCache('createtable')}
-            className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-          >
-            Genereer Cache Tabel
-          </button>
+          <Button onClick={() => handleProcessCache('createtable')} className="w-64">
+            Genereer cache tabel
+          </Button>
         )}
       </div>
     );
@@ -264,12 +253,13 @@ const CacheTableComponent: React.FC<CacheTableComponentProps> = ({ title, cacheE
           </div>
         )}
         <div className="flex flex-row space-x-2">
-          <button
+          <Button
+            variant={indicesExist ? 'danger' : 'primary'}
             onClick={handleIndicesAction}
-            className={`p-2 rounded-md ${indicesExist ? 'bg-red-500 hover:bg-red-700' : 'bg-green-500 hover:bg-green-700'} text-white w-64`}
+            className="w-64"
           >
             {indicesExist ? 'Verwijder indices van brondata' : 'Maak indices op brondata'}
-          </button>
+          </Button>
         </div>
       </div>
     );

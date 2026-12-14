@@ -7,6 +7,9 @@ import FormCheckbox from "~/components/Form/FormCheckbox";
 import { Button } from "~/components/Button";
 import { Table } from "~/components/common/Table";
 import Modal from "~/components/Modal";
+import { IconButton, IconButtonGroup } from "~/components/common/IconButton";
+import { FiEdit2, FiTrash2 } from "react-icons/fi";
+import { notifyError } from "~/utils/client/notifications";
 
 type SectiesManagementNewProps = {
   fietsenstallingId: string | null;
@@ -149,11 +152,11 @@ const SectiesManagementNew: React.FC<SectiesManagementNewProps> = ({
         setEditingSectionId(null);
         setEditedSection(null);
       } else {
-        alert("Fout bij opslaan van sectie");
+        notifyError("Fout bij opslaan van sectie");
       }
     } catch (error) {
       console.error("Error saving section:", error);
-      alert("Fout bij opslaan van sectie");
+      notifyError("Fout bij opslaan van sectie");
     }
   };
 
@@ -174,11 +177,11 @@ const SectiesManagementNew: React.FC<SectiesManagementNewProps> = ({
       } else {
         const result = await response.json();
         const errorMessage = result.error || "Fout bij verwijderen van sectie";
-        alert(errorMessage);
+        notifyError(errorMessage);
       }
     } catch (error) {
       console.error("Error deleting section:", error);
-      alert("Fout bij verwijderen van sectie");
+      notifyError("Fout bij verwijderen van sectie");
     }
   };
 
@@ -226,7 +229,7 @@ const SectiesManagementNew: React.FC<SectiesManagementNewProps> = ({
       }
     } catch (error) {
       console.error("Error creating section:", error);
-      alert("Fout bij aanmaken van sectie");
+      notifyError("Fout bij aanmaken van sectie");
     }
   };
 
@@ -283,30 +286,28 @@ const SectiesManagementNew: React.FC<SectiesManagementNewProps> = ({
             },
             {
               header: "Actie",
+              className: "w-px",
               accessor: (sectie: SectieDetailsType) => (
-                <div className="flex gap-2">
-                  <button
+                <IconButtonGroup>
+                  <IconButton
+                    icon={FiEdit2}
+                    label="Bewerken"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleEdit(sectie);
                     }}
-                    className="text-yellow-500 hover:text-yellow-700 disabled:opacity-40"
-                    title="Bewerken"
-                  >
-                    ✏️
-                  </button>
-                  <button
+                  />
+                  <IconButton
+                    icon={FiTrash2}
+                    variant="danger"
+                    label={secties.length <= 1 ? "Kan de laatste sectie niet verwijderen" : "Verwijderen"}
                     onClick={(e) => {
                       e.stopPropagation();
                       deleteSection(sectie.sectieId);
                     }}
                     disabled={secties.length <= 1}
-                    className="text-red-500 hover:text-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                    title={secties.length <= 1 ? "Kan de laatste sectie niet verwijderen" : "Verwijderen"}
-                  >
-                    🗑️
-                  </button>
-                </div>
+                  />
+                </IconButtonGroup>
               ),
             },
           ]}

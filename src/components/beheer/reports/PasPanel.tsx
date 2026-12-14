@@ -4,6 +4,7 @@ import type { PasOverzicht } from "~/server/display/overzichten-queries";
 import { userHasRight } from "~/types/utils";
 import { VSSecurityTopic } from "~/types/securityprofile";
 import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, reportFilename, stampAndPrint } from "./reportPrint";
+import { Button } from "~/components/common/Button";
 
 function formatWhen(iso: string, withType: string | null): string {
   const d = new Date(iso);
@@ -72,12 +73,7 @@ const PasPanel: React.FC = () => {
             className="mt-1 h-10 w-56 rounded-md border border-gray-300 px-3 font-normal"
           />
         </label>
-        <button
-          type="submit"
-          className="h-10 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          Zoek
-        </button>
+        <Button type="submit">Zoek</Button>
         <button
           type="button"
           onClick={() => stampAndPrint(reportFilename(pas.trim() ? `pas-${pas.trim()}` : "pas"), footerRef.current)}
