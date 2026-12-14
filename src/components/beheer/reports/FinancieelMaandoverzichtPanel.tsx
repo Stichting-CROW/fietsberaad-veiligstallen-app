@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import moment from "moment";
+import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, stampAndPrint } from "./reportPrint";
 import type {
   FinancieelBedragen,
   FinancieelMaandoverzicht,
@@ -168,6 +169,7 @@ const FinancieelMaandoverzichtPanel: React.FC = () => {
   const [data, setData] = useState<FinancieelMaandoverzicht | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const footerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -201,8 +203,28 @@ const FinancieelMaandoverzichtPanel: React.FC = () => {
     : "";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-      <div className="flex flex-wrap items-end gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto print:block print:h-auto print:overflow-visible">
+      <ReportPrintStyles />
+      <style>{`
+        @media print {
+          @page { size: A4 portrait; margin: 12mm 12mm 16mm; }
+          html, body, #__next {
+            height: auto !important;
+            overflow: visible !important;
+            background: white !important;
+          }
+          .h-screen, .overflow-hidden, .overflow-auto, .overflow-y-auto {
+            height: auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+          }
+          #financieel-maandoverzicht { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+          #financieel-maandoverzicht section + section { break-before: page; }
+          #financieel-maandoverzicht tr { break-inside: avoid; }
+          #financieel-maandoverzicht h3 { break-after: avoid; }
+        }
+      `}</style>
+      <div className="flex flex-wrap items-end gap-4 print:hidden">
         <label className="flex flex-col text-sm font-semibold text-gray-700">
           Maand
           <input
@@ -213,6 +235,14 @@ const FinancieelMaandoverzichtPanel: React.FC = () => {
             className="mt-1 h-10 rounded-md border border-gray-300 px-3 font-normal"
           />
         </label>
+        <button
+          type="button"
+          onClick={() => data && stampAndPrint(`financieelrapport_${data.periodeStart.slice(0, 7).replace("-", "_")}`, footerRef.current)}
+          disabled={!data || loading}
+          className={exportPdfButtonClass}
+        >
+          Exporteer PDF
+        </button>
       </div>
 
       {error && <div className="font-bold text-red-600">{error}</div>}
@@ -250,6 +280,7 @@ const FinancieelMaandoverzichtPanel: React.FC = () => {
           {data.scope === "exploitant" && data.paren.length > 0 && <CrowOverzicht data={data} />}
         </div>
       )}
+      <ReportPrintFooter ref={footerRef} />
     </div>
   );
 };

@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import type { PasOverzicht } from "~/server/display/overzichten-queries";
 import { userHasRight } from "~/types/utils";
 import { VSSecurityTopic } from "~/types/securityprofile";
+import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, reportFilename, stampAndPrint } from "./reportPrint";
 
 function formatWhen(iso: string, withType: string | null): string {
   const d = new Date(iso);
@@ -23,6 +24,7 @@ const PasPanel: React.FC = () => {
   const [data, setData] = useState<PasOverzicht | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const footerRef = useRef<HTMLDivElement>(null);
 
   const search = async (pasId: string) => {
     const trimmed = pasId.trim();
@@ -47,14 +49,15 @@ const PasPanel: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-      <p className="text-sm text-gray-600">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto print:block print:h-auto print:overflow-visible">
+      <ReportPrintStyles />
+      <p className="text-sm text-gray-600 print:hidden">
         {isFietsberaad
           ? "Alle stallingen voor deze pas. Een fietsberaad-superadmin zoekt in alle gemeenten."
           : "Stallingen voor deze pas in de afgelopen 30 dagen."}
       </p>
       <form
-        className="flex flex-wrap items-end gap-4"
+        className="flex flex-wrap items-end gap-4 print:hidden"
         onSubmit={(e) => {
           e.preventDefault();
           void search(pas);
@@ -74,6 +77,14 @@ const PasPanel: React.FC = () => {
           className="h-10 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
         >
           Zoek
+        </button>
+        <button
+          type="button"
+          onClick={() => stampAndPrint(reportFilename(pas.trim() ? `pas-${pas.trim()}` : "pas"), footerRef.current)}
+          disabled={!data?.found || loading}
+          className={exportPdfButtonClass}
+        >
+          Exporteer PDF
         </button>
       </form>
 
@@ -127,6 +138,7 @@ const PasPanel: React.FC = () => {
           </p>
         </>
       )}
+      <ReportPrintFooter ref={footerRef} />
     </div>
   );
 };

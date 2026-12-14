@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import ReportsFilterComponent, {
   type ReportParams,
   type ReportBikepark,
@@ -27,6 +27,7 @@ import type { VSContactGemeente } from "~/types/contacts";
 import Chart from './Chart';
 import ReportSeriesTable from './ReportSeriesTable';
 import PeriodSelector from "./PeriodSelector";
+import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, reportFilename, stampAndPrint } from "./reportPrint";
 import { useSession } from "next-auth/react";
 import { getXAxisFormatter, getTooltipFormatter } from "~/backend/services/reports/ReportAxisFunctions";
 import { useRouter } from "next/router";
@@ -184,6 +185,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
   const [selectedReportType, setSelectedReportType] = useState<ReportType | undefined>(initialReportType);
   const [resultView, setResultView] = useState<ReportResultView>("chart");
   const filterComponentRef = React.useRef<ReportsFilterHandle>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
   const ownerBikeparkIDs = React.useMemo(
     () => bikeparks.flatMap((bp) => (bp.StallingsID ? [bp.StallingsID] : [])),
     [bikeparks],
@@ -248,9 +250,12 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
         }
       }
 
-      // The owner list is still loading, or this data owner has no stallingen.
-      // A saved filter can still hold ids from another owner; do not query those.
-      if (ownerBikeparkIDs.length === 0) {
+      // Subscriptions belong to the organisation, not to a stalling. Utrecht's
+      // stalling list is large and is cleared while it reloads; waiting for it
+      // wiped this report and left the pane blank.
+      const isSubscriptionReport =
+        filterState.reportType === "abonnementen" || filterState.reportType === "abonnementen_lopend";
+      if (!isSubscriptionReport && ownerBikeparkIDs.length === 0) {
         setReportData(undefined);
         setLoading(false);
         onDataLoaded && onDataLoaded(false);
@@ -264,9 +269,12 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
         const apiEndpoint = `/api/reports/${filterState.reportType}`;
         const ownerIdSet = new Set(ownerBikeparkIDs);
 
-        // For bezetting report, derive bikeparkIDs from bikeparkDataSources if selectedBikeparkIDs is empty
-        let bikeparkIDs = (filterState.selectedBikeparkIDs ?? []).filter((id) => ownerIdSet.has(id));
-        if (filterState.reportType === 'bezetting' && bikeparkIDs.length === 0 && filterState.bikeparkDataSources && filterState.bikeparkDataSources.length > 0) {
+        // The stalling dialog passes only that stalling and does not keep a saved selection.
+        // Use that list as-is, so a rapportage filter for every stalling cannot widen this chart.
+        let bikeparkIDs = persistFilterState
+          ? (filterState.selectedBikeparkIDs ?? []).filter((id) => ownerIdSet.has(id))
+          : ownerBikeparkIDs;
+        if (persistFilterState && filterState.reportType === 'bezetting' && bikeparkIDs.length === 0 && filterState.bikeparkDataSources && filterState.bikeparkDataSources.length > 0) {
           bikeparkIDs = filterState.bikeparkDataSources
             .map(bp => bp.StallingsID)
             .filter((id) => ownerIdSet.has(id));
@@ -337,6 +345,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
     filterState,
     gemeenteInfo?.DayBeginsAt,
     ownerBikeparkIDs,
+    persistFilterState,
     bikeparksWithData?.length ?? 0// Force reloading data if available bikeparks change
   ]);
 
@@ -487,9 +496,9 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
 
   if (selectedReportType && PANEL_REPORT_TYPES.includes(selectedReportType)) {
     return (
-      <div className="flex h-full min-h-0 w-full flex-col container mx-auto" id="ReportComponent">
-        <h2 className="mb-4 text-2xl font-semibold text-gray-900">{selectedReportTitle}</h2>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-gray-300 bg-white p-2 md:p-6">
+      <div className="flex h-full min-h-0 w-full flex-col container mx-auto print:block print:h-auto print:max-w-none print:overflow-visible" id="ReportComponent">
+        <h2 className={`mb-4 text-2xl font-semibold text-gray-900${selectedReportType === "financieel_maandoverzicht" || selectedReportType === "maandrapport_buurtstallingen" ? " print:hidden" : ""}`}>{selectedReportTitle}</h2>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-gray-300 bg-white p-2 md:p-6 print:block print:h-auto print:overflow-visible print:border-0 print:bg-white print:p-0">
           {selectedReportType === "financieel_maandoverzicht" && <FinancieelMaandoverzichtPanel />}
           {selectedReportType === "laag_saldo" && <LaagSaldoPanel />}
           {selectedReportType === "pas" && <PasPanel />}
@@ -500,16 +509,25 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
   }
 
   return (
-    <div className="noPrint flex h-full min-h-0 w-full flex-col container mx-auto" id="ReportComponent">
-      <div className="flex w-full mb-4">
+    <div className="flex h-full min-h-0 w-full flex-col container mx-auto print:block print:h-auto print:overflow-visible" id="ReportComponent">
+      <ReportPrintStyles />
+      <div className="mb-4 flex w-full items-start gap-4 print:mb-2">
         {selectedReportType && (
-          <div className="flex-1 mb-4">
+          <div className="flex-1">
             <h2 className="text-2xl font-semibold text-gray-900">
               {selectedReportTitle}
             </h2>
           </div>
         )}
-        <div className="flex-1 flex-none flex justify-end">
+        <div className="ml-auto flex flex-none items-end gap-4 print:hidden">
+          <button
+            type="button"
+            onClick={() => stampAndPrint(reportFilename(selectedReportTitle || "rapport"), footerRef.current)}
+            disabled={!reportData || loading}
+            className={exportPdfButtonClass}
+          >
+            Exporteer PDF
+          </button>
           <PeriodSelector
             firstDate={firstDate}
             lastDate={lastDate}
@@ -520,7 +538,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
         </div>
       </div>
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-md border border-gray-300 bg-white p-2 md:p-6">
+        <div className={`flex min-h-0 flex-1 flex-col gap-2 rounded-md border border-gray-300 bg-white p-2 md:p-6 ${(filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") ? "overflow-auto" : "overflow-hidden"}`}>
           <div className="flex min-h-0 flex-1 flex-col gap-2">
 
             {/* <div className="flex-none">
@@ -534,7 +552,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
               />
             </div> */}
 
-            <div className="flex-none">
+            <div className="flex-none print:hidden">
               <ReportsFilterComponent
                 ref={filterComponentRef}
                 showAbonnementenRapporten={showAbonnementenRapporten}
@@ -557,18 +575,17 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
             </div>
 
             {loading ? (
-              <div className="flex min-h-0 flex-1 items-center justify-center">
+              <div className="flex min-h-[24rem] flex-1 items-center justify-center">
                 <div className="spinner">
                   <div className="loader"></div>
                 </div>
               </div>
             ) : (
               <div
-                className={`relative min-h-0 flex-1 ${(filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") && resultView === "table" ? "overflow-auto" : "overflow-hidden"}`}
-                style={(filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") && resultView === "table" ? { minHeight: "24rem" } : undefined}
+                className={`relative min-h-0 flex-1 ${(filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") ? "min-h-[24rem] overflow-auto" : "overflow-hidden"}`}
               >
                 {reportData ? (
-                  <div className={resultView === "chart" ? "absolute inset-0" : (filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") ? "overflow-auto" : "absolute inset-0 overflow-x-hidden overflow-y-auto"} style={(filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") && resultView === "table" ? { minHeight: "24rem" } : undefined}>
+                  <div className={(filterState?.reportType === "abonnementen" || filterState?.reportType === "abonnementen_lopend") ? "report-chart-sheet min-h-[24rem] overflow-auto" : resultView === "chart" ? "report-chart-sheet absolute inset-0" : "absolute inset-0 overflow-x-hidden overflow-y-auto"}>
                     {(() => {
                         if (
                           resultView === "table" &&
@@ -646,6 +663,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
                           <>
                           {resultView === "chart" ? (
                           <Chart
+                            height={400}
                             type={filterState?.reportType === 'stallingsduur' ? 'bar' : "line"}
                             options={{
                               chart: {
@@ -797,7 +815,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
                       })()}
                   </div>
                 ) : (
-                  <div className="flex items-center justify-center h-full">
+                  <div className="flex min-h-[24rem] items-center justify-center">
                     Geen data beschikbaar
                   </div>
                 )}
@@ -806,6 +824,7 @@ const ReportComponent: React.FC<ReportComponentProps> = ({
           </div>
         </div>
       </div>
+      <ReportPrintFooter ref={footerRef} />
     </div>
   );
 };

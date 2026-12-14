@@ -34,7 +34,7 @@ export const renderLeftMenu = ({
   // If user is Fietsberaad, show the Fietsberaad left menu
   if (selectedContactID === "1") {
     return (
-      <div className="min-w-[280px]">
+      <div className="min-w-[280px] print:hidden">
         <LeftMenuFietsberaad
           securityProfile={securityProfile}
           activecomponent={activecomponent}
@@ -46,7 +46,7 @@ export const renderLeftMenu = ({
   // If user is a Gemeente, show the Gemeente left menu
   else if (gemeenten.find(gemeente => gemeente.ID === selectedContactID)) {
     return (
-      <div className="min-w-[280px]">
+      <div className="min-w-[280px] print:hidden">
         <LeftMenuGemeente
           securityProfile={securityProfile}
           activecomponent={activecomponent}
@@ -61,7 +61,7 @@ export const renderLeftMenu = ({
   // If user is an Exploitant, show the Exploitant left menu
   else if (exploitanten.find(exploitant => exploitant.ID === selectedContactID)) {
     return (
-      <div className="min-w-[280px]">
+      <div className="min-w-[280px] print:hidden">
         <LeftMenuExploitant
           securityProfile={securityProfile}
           activecomponent={activecomponent}
@@ -73,7 +73,7 @@ export const renderLeftMenu = ({
   // By default: render empty left menu
   else {
     return (
-      <div className="min-w-[280px]">
+      <div className="min-w-[280px] print:hidden">
         <nav
           id="leftMenu"
           className="h-[calc(100vh-64px)] shrink-0 overflow-y-auto border-r border-gray-200 bg-white px-5 py-6"

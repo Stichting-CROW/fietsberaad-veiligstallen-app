@@ -754,6 +754,7 @@ const Reports = ({ bikeparks }: { bikeparks: ReportBikepark[] }) => {
         </h2>      
         <div data-name="content-bottom-reports" className="h-full">
         <ReportComponent
+          key={stallingsId || "stalling"}
           showAbonnementenRapporten={showAbonnementenRapporten}
           firstDate={firstDate}
           lastDate={lastDate}

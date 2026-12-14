@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import moment from "moment";
+import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, stampAndPrint } from "./reportPrint";
 
 type MaandrapportRow = {
   stallingsId: string | null;
@@ -38,6 +39,7 @@ const MaandrapportBuurtstallingenPanel: React.FC = () => {
   const [data, setData] = useState<Maandrapport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const footerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -71,8 +73,9 @@ const MaandrapportBuurtstallingenPanel: React.FC = () => {
     : "";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-      <div className="flex flex-wrap items-end gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto print:block print:h-auto print:overflow-visible">
+      <ReportPrintStyles />
+      <div className="flex flex-wrap items-end gap-4 print:hidden">
         <label className="flex flex-col text-sm font-semibold text-gray-700">
           Maand
           <input
@@ -83,6 +86,14 @@ const MaandrapportBuurtstallingenPanel: React.FC = () => {
             className="mt-1 h-10 rounded-md border border-gray-300 px-3 font-normal"
           />
         </label>
+        <button
+          type="button"
+          onClick={() => data && stampAndPrint(`maandrapport-buurtstallingen_${month.replace("-", "")}`, footerRef.current)}
+          disabled={!data || loading}
+          className={exportPdfButtonClass}
+        >
+          Exporteer PDF
+        </button>
       </div>
 
       {error && <div className="font-bold text-red-600">{error}</div>}
@@ -140,6 +151,7 @@ const MaandrapportBuurtstallingenPanel: React.FC = () => {
           )}
         </div>
       )}
+      <ReportPrintFooter ref={footerRef} />
     </div>
   );
 };
