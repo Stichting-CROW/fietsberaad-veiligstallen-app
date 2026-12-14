@@ -44,13 +44,23 @@ One row per stalling in scope, worst status first, then by name.
 ```
 Stallingstatus                                   Exploitant: [ alle            v ]
 
-Status        Stalling                  Plaats      StallingsID  Exploitant   Laatste bericht
-fout (3)      Fietsenstalling Centrum   Utrecht     3500_005     Wilmar       10:42
-aandacht (12) Stationsplein             Amersfoort  0307_001     Wilmar       10:41
-in orde       Testgemeente stalling 1   Test        9933_001     Wilmar       10:40
+                                                                                     ---------- afgelopen uur ----------
+Status        Stalling                  Plaats      StallingsID  Exploitant   Laatste bericht  Stalling  Saldo  Overig
+fout (3)      Fietsenstalling Centrum   Utrecht     3500_005     Wilmar       10:42                 214      6       3
+aandacht (12) Stationsplein             Amersfoort  0307_001     Wilmar       10:41                  87      0       1
+in orde       Testgemeente stalling 1   Test        9933_001     Wilmar       10:40                   2      1       0
 ```
 
 - The counts in brackets are the rows that caused the status. Hovering the status shows them per rule ("2 wachtrijfouten, 1 wacht > 5 min").
+- The three counts are API writes the operator sent for this stalling in the last hour (`dateCreated` within the last 60 minutes), including posts that later failed in the queue:
+
+  | Column | Counts |
+  | --- | --- |
+  | Stallingtransacties | rows in `new_wachtrij_managed_transacties` (each posted check-in or check-out) |
+  | Saldotransacties | rows in `new_wachtrij_betalingen` (top-ups) |
+  | Overig | rows in `new_wachtrij_pasids` (bike links) plus `webservice_log` rows with method `subscribe` or `koppelpas` |
+
+  Occupation reports and inventories are left out for now: an occupation number is stored per section per interval, not per call, so it cannot be counted the same way.
 - "Laatste bericht" is the newest `dateCreated` across the stalling's queue rows. Empty when the operator never posted.
 - A row opens the detail page.
 - Stallingen without any v4 traffic and without a problem show "in orde" with an empty "Laatste bericht". A filter "alleen met v4-verkeer" hides them.
@@ -123,6 +133,9 @@ The open-visit rule counts old-API visits on every stalling, also one that never
 | Sections | `fietsenstalling_sectie` | `fietsenstallingsId = fietsenstallingen.ID`, `externalId` = `transacties.SectieID` |
 | Reported occupation | `bezettingsdata` | `bikeparkID`, `sectionID`, newest `timestamp` |
 | Money | `financialtransactions` | `bikeparkID = StallingsID` |
+| Subscriptions, pass links (last-hour count) | `webservice_log` | `bikeparkID`, `method IN ('subscribe', 'koppelpas')`, `tijdstip` (indexed) |
+
+The queue tables are never emptied, so a "last hour" or "waiting" filter needs an index to stay fast. Today `new_wachtrij_managed_transacties` has no index on `dateCreated`, and `new_wachtrij_betalingen` and `new_wachtrij_pasids` have none on `bikeparkID` either. Add `(bikeparkID, dateCreated)` to `new_wachtrij_managed_transacties`, `new_wachtrij_betalingen` and `new_wachtrij_pasids` (Prisma migration plus the same statements in the release SQL under `docs/deploy/`).
 
 Times are stored as Amsterdam wall clock in `DATETIME` and shown as is; `TIMESTAMP` columns (`dateCreated`, `processDate`) are converted to Europe/Amsterdam before display.
 
@@ -143,6 +156,7 @@ Two read endpoints under `src/pages/api/protected/operator-dashboard/`. Both use
       "exploitant": "Wilmar",
       "status": "fout",
       "counts": { "queueErrors": 2, "queueWaiting": 1, "openWithoutExternalId": 0, "occupationMismatch": 0 },
+      "lastHour": { "stalling": 214, "saldo": 6, "overig": 3 },
       "lastMessageAt": "2026-12-14T10:42:00+01:00",
       "hasV4Traffic": true
     }
@@ -150,7 +164,7 @@ Two read endpoints under `src/pages/api/protected/operator-dashboard/`. Both use
 }
 ```
 
-The counts come from one statement per source grouped by `bikeparkID` / `FietsenstallingID` over the stallingen in scope (four or five grouped queries in total), not one query per stalling.
+The counts come from one statement per source grouped by `bikeparkID` / `FietsenstallingID` over the stallingen in scope (about six grouped queries in total, including the last-hour counts), not one query per stalling.
 
 `GET /api/protected/operator-dashboard/[stallingsId]`
 
