@@ -1,6 +1,6 @@
 # Stallingstatus: operator dashboard (design)
 
-Status: proposal, not built. Scope: beheer (Next.js), read-only.
+Status: built on `feature/stallingstatus-dashboard`. Scope: beheer (Next.js), read-only, plus logging of rejected FMS v4 calls.
 
 ## Purpose
 
@@ -69,6 +69,19 @@ in orde       Testgemeente stalling 1   Test        9933_001     Wilmar       10
 
 Header with name, place, `StallingsID`, exploitant, the status, and a link to the existing stalling editor.
 
+Under the header a configuration block, because a wrong setting looks the same as missing data:
+
+| Item | Source |
+| --- | --- |
+| API-logins with access to this stalling, with their rights | `fmsservice_permit` for this stalling (`BikeparkID`) or for its whole gemeente (`SiteID`, `BikeparkID` empty), joined to `contacts` for name and `UrlName`; plus the gemeente's own login when it has a password. Never the password. |
+| Sections with external id, capacity and active flag | `fietsenstalling_sectie` |
+| Calculates stallingskosten | `fietsenstallingen.BerekentStallingskosten` |
+| Tariff rules present | count of `tariefregels` for the stalling |
+| Occupation source | `fietsenstallingen.BronBezettingsdata` |
+| Opening hours today | `Open_xx` / `Dicht_xx` |
+
+Every query on `transacties` and `financialtransactions` is bounded by a time window or by `Date_checkout IS NULL` (few rows); an unbounded "newest" lookup made MySQL walk a global date index for more than 30 seconds on acceptance.
+
 Under the header a chain strip that stays visible above the tabs. Each step shows its last time and a state:
 
 ```
@@ -80,11 +93,26 @@ Ontvangen 10:42  >  Wachtrij  2 wachten, 1 fout  >  Transactie 10:42  >  Bezetti
 | --- | --- | --- |
 | Ontvangen | newest queue `dateCreated` | klaar when there is any row in the last 24 h, otherwise "geen verkeer" |
 | Wachtrij | newest `processDate` | fout: a row with `processed = 2` in the last 7 days. Wacht: a row with `processed = 0` older than 5 minutes. Otherwise klaar |
-| Transactie | newest `transacties.dateModified` for the stalling | aandacht when open visits without an external id exist |
+| Transactie | newest `transacties.dateModified` for the stalling in the last 7 days | aandacht when open visits without an external id exist |
 | Bezetting | newest `bezettingsdata.timestamp` | aandacht when a section's `Bezetting` differs from its open-visit count (only when `BronBezettingsdata = 'FMS'`) |
-| Financieel | newest `financialtransactions.transactionDate` for the stalling | fout when a payment queue row is in error |
+| Financieel | newest `financialtransactions.transactionDate` for the stalling in the last 30 days | fout when a payment queue row is in error |
 
-Three tabs, the last 50 rows each, newest first.
+Seven tabs. Lists hold the last 50 rows, newest first.
+
+**Verloop** (opens first)
+
+1. Per hour over the last 24 hours: messages received (managed queue rows), check-ins and check-outs applied (`transacties.Date_checkin` / `Date_checkout`), top-ups and bike links received. Next to it the check-ins plus check-outs of the same hours one week earlier, so a quiet hour can be read against a normal day. Today's opening hours are shown above the chart.
+2. Delays over the last 24 hours:
+   - *Operator delay*: `dateCreated` minus the event time in the payload (check-out time when present, else check-in time). Median, 95th percentile, maximum, and the number of messages whose event time lies more than 5 minutes in the future.
+   - *Processing delay*: `processDate` minus `dateCreated` for processed rows. Median, 95th percentile, maximum, plus the number of waiting rows and the age of the oldest.
+
+**Fouten**
+
+Queue errors of the last 7 days grouped by message, across the managed, payment and bike-link queues. Digits are replaced by `#` before grouping, so "pas 123" and "pas 456" land in one group. Columns: wachtrij, melding (one real example), aantal, eerste, laatste.
+
+**Afgewezen**
+
+Calls the API refused before anything reached a queue: 400, 401, 403, 405 and 410 on a write for this stalling, and 401 on a protected read. Today these are not stored anywhere, so an operator with a wrong password or a malformed payload is invisible. The v4 page handler now writes them to `webservice_log` with method `rejected`, `logtekst` = `<status> <HTTP method> <path below the stalling>: <message>`, `logtekst2` = the login name (never the password). The tab shows counts per status for the last 24 hours and the last 50 rows.
 
 **Transacties**
 
@@ -92,6 +120,7 @@ Three tabs, the last 50 rows each, newest first.
    Columns: pas, check-in, sectie, leeftijd.
 2. *Recente managed transacties.* `new_wachtrij_managed_transacties` joined to `transacties` on `(FietsenstallingID, ExternalTransactionID)`.
    Columns: ontvangen, wachtrijstatus (wacht / verwerkt / fout), foutmelding, externaltransactionid, pas, check-in, check-out, open/dicht, stallingskosten.
+3. *Bezoeken controleren* over the last 24 hours of managed messages: external ids posted more than once (resends) and the highest count, external ids whose first message already carried a check-out (a check-in that never arrived), the number of open visits and the oldest open check-in.
 
 **Bezetting**
 
@@ -99,9 +128,14 @@ Per section: naam, extern id, `Bezetting`, capaciteit, open bezoeken (count of o
 
 **Financieel**
 
+0. Totals over the last 7 days: stallingskosten and amounts paid at the stalling on checked-out visits (`transacties`), top-ups received in the payment queue (processed, waiting, error) against what was booked in `financialtransactions` per `code`. A gap between "ontvangen" and "geboekt" is money that did not land. New SYSTEM accounts are not counted: an account has no link to the stalling it was created for.
 1. `financialtransactions` for `bikeparkID` = this stalling: datum, code, bedrag, pas, transactie.
 2. `new_wachtrij_betalingen` rows for this stalling that are waiting or in error: ontvangen, pas, bedrag, status, foutmelding.
 3. `new_wachtrij_pasids` rows (bike links) waiting or in error, because they share the "accepted, applied later" problem.
+
+**Dagtotalen**
+
+One row per day over the last 30 days: messages received, check-ins, check-outs, queue errors, rejected calls, top-ups (count and amount), stallingskosten. A button downloads the table as CSV (semicolon separated, decimal comma, for Excel).
 
 ## Status rules
 
@@ -117,7 +151,7 @@ Computed per stalling from its own rows only.
 
 "fout" wins over "aandacht". The 7-day window keeps an old, already understood error from marking a stalling red forever; the detail tab still lists it.
 
-The open-visit rule counts old-API visits on every stalling, also one that never moved to v4. The overview therefore shows "aandacht" only when the stalling also has v4 traffic (any managed queue row), and the detail page always shows the list.
+The open-visit rule counts old-API visits on every stalling, also one that never moved to v4. The overview therefore shows "aandacht" only when the stalling also has v4 traffic (any managed queue row), and the detail page always shows the list. The occupation rule has the same restriction: `BronBezettingsdata` defaults to `FMS`, so without it every stalling still fed by the old API would show a mismatch.
 
 ## Data sources
 
@@ -135,7 +169,7 @@ The open-visit rule counts old-API visits on every stalling, also one that never
 | Money | `financialtransactions` | `bikeparkID = StallingsID` |
 | Subscriptions, pass links (last-hour count) | `webservice_log` | `bikeparkID`, `method IN ('subscribe', 'koppelpas')`, `tijdstip` (indexed) |
 
-The queue tables are never emptied, so a "last hour" or "waiting" filter needs an index to stay fast. Today `new_wachtrij_managed_transacties` has no index on `dateCreated`, and `new_wachtrij_betalingen` and `new_wachtrij_pasids` have none on `bikeparkID` either. Add `(bikeparkID, dateCreated)` to `new_wachtrij_managed_transacties`, `new_wachtrij_betalingen` and `new_wachtrij_pasids` (Prisma migration plus the same statements in the release SQL under `docs/deploy/`).
+The queue tables are never emptied, so a "last hour" or "waiting" filter needs an index to stay fast. Today `new_wachtrij_managed_transacties` has no index on `dateCreated`, and `new_wachtrij_betalingen` and `new_wachtrij_pasids` have none on `bikeparkID` either. `financialtransactions` (800k rows on acceptance) has no index on `bikeparkID` at all; its windows use `transactionDate` (Amsterdam wall clock, indexed). Add `(bikeparkID, dateCreated)` to `new_wachtrij_managed_transacties`, `new_wachtrij_betalingen` and `new_wachtrij_pasids` (`DateCreated`), and `(bikeparkID, transactionDate)` to `financialtransactions`: Prisma migration `20261214120000_stallingstatus_indexes`, and the same statements in [docs/deploy/stallingstatus-release.sql](../deploy/stallingstatus-release.sql).
 
 Times are stored as Amsterdam wall clock in `DATETIME` and shown as is; `TIMESTAMP` columns (`dateCreated`, `processDate`) are converted to Europe/Amsterdam before display.
 
@@ -168,13 +202,15 @@ The counts come from one statement per source grouped by `bikeparkID` / `Fietsen
 
 `GET /api/protected/operator-dashboard/[stallingsId]`
 
-Returns the header, the chain strip and the three tab lists in one response (each list capped at 50). 404 when the stalling is outside the scope.
+Returns the header, configuration, chain strip and all tab data in one response (each list capped at 50). 404 when the stalling is outside the scope.
+
+Both endpoints need the right `rapportages` or `fietsberaad_superadmin`, the same rights that open the menu item.
 
 ## Menu and routing
 
 - `VSMenuTopic.Stallingstatus = "stallingstatus"` in `src/types/index.ts`.
-- Menu item **Stallingstatus** in `LeftMenuFietsberaad`, `LeftMenuExploitant` and `LeftMenuGemeente`.
-- The beheer page switch renders the overview; the detail page is its own route under `src/pages/beheer/stallingstatus/[stallingsId].tsx`.
+- Menu item **Stallingstatus** in `LeftMenuFietsberaad` (group Support), `LeftMenuExploitant` and `LeftMenuGemeente` (next to Rapportage).
+- The beheer page switch renders the overview at `/beheer/stallingstatus` and the detail at `/beheer/stallingstatus/[stallingsId]`, through the existing `[activecomponent]/[id]` route.
 - Dutch UI copy throughout.
 
 ## Relation to the open-visit match
@@ -192,6 +228,7 @@ The dashboard makes both outcomes visible: the "open bezoeken zonder externaltra
 
 - Scope: Fietsberaad sees all stallingen and the operator filter narrows the list; a gemeente only receives stallingen with its `SiteID`, its dropdown lists only the exploitanten of those stallingen, and another `exploitantId` does not widen the list; an exploitant only receives their own, also when sending another `exploitantId`; a detail URL outside the scope returns 404 for each.
 - Status: unit tests for the rule function on prepared counts (error wins over attention, 5-minute boundary, 7-day window, occupation only for `FMS`, open visits only with v4 traffic).
+- Unit tests for error grouping, percentiles, hour buckets and the rejected-call log entry (which statuses and paths are logged, no password).
 - Browser check on acceptance as a Fietsberaad user (change the operator filter, open one stalling, open each tab) and as a gemeente user (only its own stallingen, dropdown limited to their exploitanten, another gemeente's detail URL gives 404).
 
 ## Open questions

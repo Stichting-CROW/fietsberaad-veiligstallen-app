@@ -4,6 +4,12 @@
  */
 import type { NextApiRequest, NextApiResponse } from "next";
 import handleCitycodes from "~/server/services/fms/fms-citycodes-router";
+import {
+  REJECTED_CALL_METHOD,
+  captureResponseMessage,
+  rejectedCallEntry,
+} from "~/server/services/fms/fms-rejected-call-log";
+import { logFmsCall } from "~/server/services/fms/webservice-log";
 
 const REMOVED_MESSAGE =
   "Dit endpoint is verwijderd in API v4. Gebruik POST …/managedtransactions.";
@@ -54,8 +60,7 @@ function isRemovedV4WritePath(path: string[], method: string | undefined): boole
   return false;
 }
 
-export default async function handle(req: NextApiRequest, res: NextApiResponse) {
-  const path = (req.query.path as string[]) ?? [];
+async function route(req: NextApiRequest, res: NextApiResponse, path: string[]) {
   if (isRemovedV4SubscriptionSale(path, req.method)) {
     res.status(410).json({ message: SUBSCRIPTION_SALE_REMOVED_MESSAGE, status: 0 });
     return;
@@ -64,5 +69,22 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
     res.status(410).json({ message: REMOVED_MESSAGE, status: 0 });
     return;
   }
-  return handleCitycodes(req, res);
+  await handleCitycodes(req, res);
+}
+
+export default async function handle(req: NextApiRequest, res: NextApiResponse) {
+  const path = (req.query.path as string[]) ?? [];
+  const sentMessage = captureResponseMessage(res);
+  try {
+    await route(req, res, path);
+  } finally {
+    const entry = rejectedCallEntry({
+      method: req.method,
+      path,
+      status: res.statusCode,
+      message: sentMessage(),
+      authorization: req.headers.authorization,
+    });
+    if (entry) void logFmsCall(REJECTED_CALL_METHOD, entry.bikeparkID, entry.logtekst, entry.login);
+  }
 }

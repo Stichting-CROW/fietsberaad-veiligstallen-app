@@ -2,6 +2,7 @@
 import React from 'react';
 import { useRouter } from 'next/router';
 import {
+  FiActivity,
   FiBriefcase,
   FiCalendar,
   FiCheckSquare,
@@ -320,6 +321,14 @@ const LeftMenuFietsberaad: React.FC<LeftMenuFietsberaadProps> = ({
                 onClick={() => router.push('/test/account-report')}
                 isActive={router.asPath.startsWith('/test/account-report')}
                 icon={FiUsers}
+              />
+              <LeftMenuItem
+                component={VSMenuTopic.Stallingstatus}
+                title={'Stallingstatus'}
+                compact={true}
+                activecomponent={activecomponent}
+                onSelect={onSelect}
+                icon={FiActivity}
               />
             </>
           </LeftMenuItem>
