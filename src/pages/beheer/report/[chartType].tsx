@@ -235,7 +235,7 @@ const ReportPage: React.FC<ReportPageProps> = () => {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-gray-50">
+    <div className="flex h-screen flex-col overflow-hidden bg-gray-50 print:block print:h-auto print:overflow-visible print:bg-white">
       <TopBar
         gemeenten={gemeenten}
         exploitanten={exploitanten}
@@ -243,9 +243,9 @@ const ReportPage: React.FC<ReportPageProps> = () => {
         selectedOrganisatieID={selectedContactID}
         onOrganisatieSelect={handleSelectGemeente}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 print:block">
         {leftMenuElement}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-6 lg:px-10 lg:py-8">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-6 lg:px-10 lg:py-8 print:block print:h-auto print:overflow-visible print:p-0">
           <ReportComponent
             showAbonnementenRapporten={showAbonnementenRapporten}
             showBuurtstallingenRapporten={modules.buurtstallingen && userHasRight(session?.user?.securityProfile, VSSecurityTopic.buurtstallingen_beheer)}

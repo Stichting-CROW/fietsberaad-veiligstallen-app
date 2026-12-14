@@ -1,5 +1,6 @@
 import type { NextApiRequest } from "next";
 import { prisma } from "~/server/db";
+import { loadStallingstegoeden, refreshAccountSaldos } from "~/server/services/saldo/stallingstegoed";
 import {
   CITIZEN_COOKIE,
   hashPassword,
@@ -1785,10 +1786,7 @@ export async function operatorMailPasswordLink(accountId: string, siteId: string
 export async function restituteSaldo(accountId: string, amount: number, exploitantId: string, siteId: string) {
   if (!(amount > 0)) throw new AccountError("Restituties kunnen niet negatief zijn.");
   await prisma.$transaction(async (tx) => {
-    const accountRows = await tx.$queryRaw<{ stallingstegoed: unknown }[]>`
-      SELECT stallingstegoed FROM vw_stallingstegoeden WHERE accountID = ${accountId} LIMIT 1
-    `;
-    const accountBalance = accountRows[0] ? Number(accountRows[0].stallingstegoed ?? 0) : 0;
+    const accountBalance = (await loadStallingstegoeden(tx, [accountId])).get(accountId) ?? 0;
     const operatorRows = await tx.$queryRaw<{ amount: unknown }[]>`
       SELECT COALESCE(SUM(amount), 0) AS amount
       FROM financialtransactions
@@ -2322,27 +2320,10 @@ Als u geen printer heeft, noteer dan de volgende code: <strong>${escapeHtml(pass
 </div>`;
 }
 
-/** FinancialGateway.getStallingstegoedForAccount: the view total, or 0 when the account has no row. */
+/** BikeparkAccount.recalculateAccountBalance: the vw_stallingstegoeden total, or 0 when the account has no row. */
 export async function recalculateSaldo(accountId: string): Promise<number> {
-  let total = 0;
-  try {
-    const rows = await prisma.$queryRaw<{ stallingstegoed: unknown }[]>`
-      SELECT stallingstegoed FROM vw_stallingstegoeden WHERE accountID = ${accountId} LIMIT 1
-    `;
-    total = rows[0] ? Number(rows[0].stallingstegoed ?? 0) : 0;
-  } catch {
-    const account = await prisma.accounts.findUnique({
-      where: { ID: accountId },
-      select: { saldo: true },
-    });
-    total = account?.saldo == null ? 0 : Number(account.saldo);
-  }
-  if (!Number.isFinite(total)) total = 0;
-  await prisma.accounts.update({
-    where: { ID: accountId },
-    data: { saldo: total, dateLastSaldoUpdate: new Date() },
-  });
-  return total;
+  const saldos = await refreshAccountSaldos(prisma, [accountId]);
+  return saldos.get(accountId) ?? 0;
 }
 
 function asDate(value: Date | string | null): Date | null {

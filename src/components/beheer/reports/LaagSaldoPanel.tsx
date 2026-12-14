@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { LaagSaldoResultaat } from "~/backend/services/reports/laagSaldo";
+import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, stampAndPrint } from "./reportPrint";
 
 const LaagSaldoPanel: React.FC = () => {
   const [maxSaldoInput, setMaxSaldoInput] = useState("0,00");
@@ -7,6 +8,7 @@ const LaagSaldoPanel: React.FC = () => {
   const [data, setData] = useState<LaagSaldoResultaat | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const footerRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (maxSaldo: string, stalling: string) => {
     setLoading(true);
@@ -35,12 +37,13 @@ const LaagSaldoPanel: React.FC = () => {
   const totaal = data?.regels.reduce((s, r) => s + r.aantal, 0) ?? 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-      <p className="text-sm text-gray-600">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto print:block print:h-auto print:overflow-visible">
+      <ReportPrintStyles />
+      <p className="text-sm text-gray-600 print:hidden">
         Aantal fietsen dat nu in de stalling staat met een stallingstegoed lager dan het opgegeven bedrag.
       </p>
       <form
-        className="flex flex-wrap items-end gap-4"
+        className="flex flex-wrap items-end gap-4 print:hidden"
         onSubmit={(e) => {
           e.preventDefault();
           void load(maxSaldoInput, stallingsId);
@@ -76,6 +79,14 @@ const LaagSaldoPanel: React.FC = () => {
         >
           Zoek
         </button>
+        <button
+          type="button"
+          onClick={() => stampAndPrint("saldotekort", footerRef.current)}
+          disabled={!data || loading}
+          className={exportPdfButtonClass}
+        >
+          Exporteer PDF
+        </button>
       </form>
 
       {error && <div className="font-bold text-red-600">{error}</div>}
@@ -109,6 +120,7 @@ const LaagSaldoPanel: React.FC = () => {
           </table>
         )
       )}
+      <ReportPrintFooter ref={footerRef} />
     </div>
   );
 };

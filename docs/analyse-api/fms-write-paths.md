@@ -43,7 +43,7 @@ Simulation Process and cron `/api/cron/process-queues` always run Next.js `proce
 | `POST …` bike / pas | `new_wachtrij_pasids` | `accounts_pasids` / `accounts` |
 | `POST …` saldo | `new_wachtrij_betalingen` | `financialtransactions` / `accounts` |
 | `POST …/subscriptions/{id}` (subscribe) | (none — direct write) | `abonnementen`, `accounts_pasids` |
-| occupation body with `data.bikes` | `new_wachtrij_sync` | `transacties` (inventarisatie) |
+| occupation body with `data.bikes` | `new_wachtrij_sync` | Control moment only. The response `opentransactionids` lists external ids still open in that section (`transacties` plus unprocessed `new_wachtrij_managed_transacties`). It does not close a visit. |
 
 Check-in/out on v4 is **managedtransactions** only (Wilmar). Occupation rollup is the Lumiguide path.
 

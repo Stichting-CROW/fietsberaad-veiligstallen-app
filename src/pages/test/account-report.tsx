@@ -49,7 +49,8 @@ function AccountSection({ account, matchedPasId }: { account: AccountReportAccou
         <Field label="Adres" value={account.address} />
         <Field label="Postcode" value={account.zip} />
         <Field label="Plaats" value={account.city} />
-        <Field label="Saldo" value={money(account.saldo)} />
+        <Field label="Stallingstegoed" value={money(account.stallingstegoed)} />
+        <Field label="Opgeslagen saldo" value={money(account.saldo)} />
         <Field label="Type" value={accountKindLabel(account.accountType)} />
         <Field label="Status" value={account.status} />
         <Field label="Nieuwsbrief" value={account.newsletter} />
@@ -273,15 +274,32 @@ const AccountReportPage: React.FC = () => {
     await loadReport(pasId ? "" : accountId, pasId);
   };
 
-  const handlePrintPdf = () => {
-    if (!report) return;
+  const exportFilename = (loaded: AccountReport) => {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
     const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(
       now.getHours()
     )}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    return `${ts}-account rapport - ${loaded.account.ID}`;
+  };
+
+  const handleExportJson = () => {
+    if (!report) return;
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${exportFilename(report)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrintPdf = () => {
+    if (!report) return;
     const previousTitle = document.title;
-    document.title = `${ts}-account rapport - ${report.account.ID}`;
+    document.title = exportFilename(report);
     const restore = () => {
       document.title = previousTitle;
       window.removeEventListener("afterprint", restore);
@@ -452,13 +470,14 @@ const AccountReportPage: React.FC = () => {
         </Button>
       </form>
       {report && !loading && (
-        <Button
-          onClick={handlePrintPdf}
-          className="h-10 px-4"
-          style={{ backgroundColor: "#059669" }}
-        >
-          Export PDF
-        </Button>
+        <>
+          <Button onClick={handleExportJson} className="h-10 px-4" style={{ backgroundColor: "#059669" }}>
+            Export JSON
+          </Button>
+          <Button onClick={handlePrintPdf} className="h-10 px-4" style={{ backgroundColor: "#059669" }}>
+            Export PDF
+          </Button>
+        </>
       )}
       </div>
       {error && <div className="mb-4 font-semibold text-red-600 no-print">{error}</div>}

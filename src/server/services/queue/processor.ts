@@ -7,12 +7,13 @@
 
 import { prisma } from "~/server/db";
 import { loadBikeparksByStallingsID, loadSectionsByExternalID } from "./bikepark-service";
-import { bikepassKey, findBikepassIds, getBikepassByPassId, updatePasidBikes, addSaldoObject } from "./account-service";
+import { bikepassKey, findBikepassIds, getBikepassByPassId, updatePasidBikes, registerLinkedBarcodes, addSaldoObject } from "./account-service";
 import {
   putManagedTransactionsBatch,
   type ManagedTransactionInput,
 } from "./managed-transaction-service";
 import { processLumiguidePath } from "../bezettingsdata/update-bezettingsdata-service";
+import { instantToDbDateTime } from "../fms/api-datetime";
 
 const LIMIT_PASIDS = 500;
 const LIMIT_MANAGED = 500;
@@ -170,7 +171,7 @@ async function processPasids(
     tx,
     pending.map((row) => ({ siteID: row.siteID, passID: row.passID, pastype: row.pastype }))
   );
-  const ready: { queueID: number; id: string; barcode?: string; rfid?: string; rfidBike?: string; biketypeID: number }[] = [];
+  const ready: { queueID: number; id: string; siteID: string; barcode?: string; rfid?: string; rfidBike?: string; biketypeID: number }[] = [];
   for (const row of pending) {
     const key = bikepassKey(row.siteID, row.passID, row.pastype);
     let id = passIds.get(key);
@@ -191,6 +192,7 @@ async function processPasids(
     ready.push({
       queueID: row.queueID,
       id,
+      siteID: row.siteID,
       barcode: row.barcode || undefined,
       rfid: row.rfid || undefined,
       rfidBike: row.rfidBike || undefined,
@@ -199,6 +201,7 @@ async function processPasids(
   }
 
   await updatePasidBikes(tx, ready);
+  await registerLinkedBarcodes(tx, ready);
   if (ready.length > 0) {
     await model.updateMany({
       where: { ID: { in: ready.map((row) => row.queueID) } },
@@ -229,6 +232,18 @@ function parseManagedPayload(payload: string): ManagedTransactionInput {
     checkouttype: raw.checkouttype != null ? String(raw.checkouttype) : raw.checkOutType != null ? String(raw.checkOutType) : null,
     stallingsduur: raw.stallingsduur != null ? Number(raw.stallingsduur) : null,
     stallingskosten: raw.stallingskosten as number | string | null | undefined,
+    amountpaid:
+      raw.amountpaid != null
+        ? (raw.amountpaid as number | string)
+        : raw.amountPaid != null
+          ? (raw.amountPaid as number | string)
+          : null,
+    paymenttypeid:
+      raw.paymenttypeid != null
+        ? Number(raw.paymenttypeid)
+        : raw.paymentTypeID != null
+          ? Number(raw.paymentTypeID)
+          : null,
     sectionid: raw.sectionid != null ? String(raw.sectionid) : undefined,
     sectionid_checkin: raw.sectionid_checkin != null ? String(raw.sectionid_checkin) : undefined,
     sectionid_out: raw.sectionid_out != null ? String(raw.sectionid_out) : undefined,
@@ -371,10 +386,11 @@ async function processBetalingen(
         tx,
         row.passID,
         Number(row.amount),
-        row.transactionDate,
+        instantToDbDateTime(row.transactionDate),
         row.paymentTypeID,
         row.bikeparkID,
-        bikepark.SiteID
+        bikepark.SiteID,
+        row.idtype
       );
 
       await model.update({

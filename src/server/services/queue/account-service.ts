@@ -7,6 +7,9 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { prisma as defaultPrisma } from "~/server/db";
 import { updateRowsById } from "./batch-sql";
+import { passtype2string } from "../fms/fms-idtypes";
+import { ledgerPartyId, paymentCopy } from "./stallingskosten-booking";
+import { refreshAccountSaldos } from "../saldo/stallingstegoed";
 
 /** UUID without hyphens (32 chars) for VarChar(35) columns. */
 function shortUUID(): string {
@@ -228,8 +231,90 @@ export async function updatePasidBikes(
 }
 
 /**
+ * ColdFusion saveBikeObject: the barcode lives in barcoderegister for the municipality.
+ * A barcode already on another pass in that municipality is cleared there first.
+ */
+export async function registerLinkedBarcodes(
+  prisma: Prisma,
+  rows: { id: string; siteID: string; barcode?: string; biketypeID: number }[]
+): Promise<void> {
+  const now = new Date();
+  for (const row of rows) {
+    const barcode = row.barcode?.trim() ?? "";
+    if (!barcode || !row.siteID) continue;
+    await prisma.accounts_pasids.updateMany({
+      where: { SiteID: row.siteID, barcodeFiets: barcode, NOT: { ID: row.id } },
+      data: { barcodeFiets: null, dateModified: now },
+    });
+    const existing = await prisma.barcoderegister.findFirst({
+      where: { Barcode: barcode, SiteID: row.siteID },
+      select: { ID: true },
+    });
+    if (existing) {
+      await prisma.barcoderegister.update({
+        where: { ID: existing.ID },
+        data: { BikeTypeID: row.biketypeID },
+      });
+    } else {
+      await prisma.barcoderegister.create({
+        data: { Barcode: barcode, SiteID: row.siteID, BikeTypeID: row.biketypeID },
+      });
+    }
+  }
+}
+
+/**
+ * ColdFusion addSaldoObject: a pass already in this municipality keeps its account.
+ * A missing pass gets a new SYSTEM account here, not one reused from another municipality.
+ * idtype null and 0 are sleutelhanger, matching GET balance.
+ */
+async function accountForSaldo(
+  prisma: Prisma,
+  passID: string,
+  siteID: string,
+  idtype: number | null
+): Promise<string> {
+  const pastype = passtype2string(idtype ?? 0);
+  const rows: { AccountID: string | null; Pastype: string }[] = await prisma.accounts_pasids.findMany({
+    where: { SiteID: siteID, PasID: passID },
+    select: { AccountID: true, Pastype: true },
+  });
+  const match = rows.find((row) => row.Pastype === pastype);
+  const chosen = rows.length === 1 ? rows[0] : match;
+  if (rows.length > 1 && !chosen) {
+    throw new Error(`Meerdere passen voor passID ${passID} in gemeente ${siteID}`);
+  }
+  if (chosen) {
+    const accountID = await passTopAccountId(prisma, chosen.AccountID);
+    if (!accountID) throw new Error(`Geen account gevonden voor passID ${passID}`);
+    return accountID;
+  }
+
+  const accountID = shortUUID();
+  await prisma.accounts.create({
+    data: {
+      ID: accountID,
+      saldo: 0,
+      account_type: "SYSTEM",
+      DateRegistration: new Date(),
+    },
+  });
+  const councilAccountID = await councilAccountFor(prisma, accountID, siteID);
+  await prisma.accounts_pasids.create({
+    data: {
+      ID: shortUUID(),
+      AccountID: councilAccountID,
+      SiteID: siteID,
+      PasID: passID,
+      Pastype: pastype,
+    },
+  });
+  return accountID;
+}
+
+/**
  * Add saldo to account (from wachtrij_betalingen).
- * Updates account balance and creates financialtransactions record.
+ * Creates the financialtransactions record, then recalculates accounts.saldo (saveFinancialTransaction).
  */
 export async function addSaldoObject(
   prisma: Prisma,
@@ -238,41 +323,29 @@ export async function addSaldoObject(
   transactionDate: Date,
   paymentTypeID: number,
   bikeparkID: string,
-  siteID: string
+  siteID: string,
+  idtype: number | null = null
 ): Promise<void> {
-  const pasidsModel = prisma.accounts_pasids;
   const accountsModel = prisma.accounts;
   const ftModel = prisma.financialtransactions;
 
-  const bikepass = await pasidsModel.findFirst({
-    where: { PasID: passID },
-    select: { AccountID: true },
-  });
-
-  const accountID = await passTopAccountId(prisma, bikepass?.AccountID ?? null);
-  if (!accountID) {
-    throw new Error(`Geen account gevonden voor passID ${passID}`);
-  }
+  const accountID = await accountForSaldo(prisma, passID, siteID, idtype);
 
   const account = await accountsModel.findUnique({
     where: { ID: accountID },
-    select: { saldo: true },
+    select: { ID: true },
   });
 
   if (!account) {
     throw new Error(`Account ${accountID} niet gevonden`);
   }
 
-  const currentSaldo = Number(account.saldo ?? 0);
-  const newSaldo = currentSaldo + amount;
-
-  await accountsModel.update({
-    where: { ID: accountID },
-    data: {
-      saldo: newSaldo,
-      dateLastSaldoUpdate: new Date(),
-    },
+  const stalling = await prisma.fietsenstallingen.findFirst({
+    where: { StallingsID: bikeparkID },
+    select: { Title: true, ExploitantID: true },
   });
+  const copy = paymentCopy(paymentTypeID, amount, stalling?.Title ?? bikeparkID);
+  const party = ledgerPartyId(stalling?.ExploitantID, siteID);
 
   await ftModel.create({
     data: {
@@ -283,8 +356,13 @@ export async function addSaldoObject(
       siteID,
       bikeparkID,
       paymentMethod: paymentTypeID === 1 ? "betaald" : "kwijtschelding",
-      code: `saldo_${paymentTypeID}`,
-      status: "completed",
+      code: copy.code,
+      description: copy.description,
+      status: "ok",
+      ...(copy.paidTo && party ? { paidToSiteID: party } : {}),
+      ...(copy.paidBy && party ? { paidBySiteID: party } : {}),
+      ...(copy.sourceTarget && party ? { sourceSiteID: party, targetSiteID: party } : {}),
     },
   });
+  await refreshAccountSaldos(prisma as unknown as Parameters<typeof refreshAccountSaldos>[0], [accountID]);
 }

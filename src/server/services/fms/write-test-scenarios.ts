@@ -8,8 +8,9 @@
  *
  * SCOPE & SAFETY
  * - Writes go through new_wachtrij_* and then production output, scoped to testgemeente.
- * - Stallingskosten on the visit come from the API payload (no FMS tariff). The managed
- *   processor then books the difference as Stallingstransactie or Afwaardering in stalling.
+ * - Stallingskosten and amountpaid on the visit are totals from the API payload.
+ *   The managed processor books the difference: Stallingstransactie or Afwaardering in stalling,
+ *   and betaling in stalling, restitutie in stalling or afwaardering in stalling.
  * - All synthetic passIDs are namespaced `WTEST_<runId>_<suffix>`, so seed/teardown can
  *   delete exactly this run's rows by prefix.
  * - The runner additionally guards that the chosen bikepark belongs to the testgemeente
@@ -21,6 +22,7 @@
 
 import { prisma } from "~/server/db";
 import { passTopAccountId } from "~/server/services/queue/account-service";
+import { getBikes } from "./fms-read-service";
 import {
   addBikeToWachtrij,
   addManagedTransactionToWachtrij,
@@ -240,6 +242,78 @@ function expectArchiefCount(passSuffix: string, expected: number): Assertion {
   };
 }
 
+async function visitMoney(externalTransactionID: string) {
+  const row = await prisma.transacties.findFirst({
+    where: { ExternalTransactionID: externalTransactionID },
+    select: {
+      ID: true,
+      Stallingskosten: true,
+      AmountPaid: true,
+      Date_checkout: true,
+      BarcodeFiets_in: true,
+    },
+  });
+  if (!row) return { row: null, financial: [] as { code: string | null; amount: unknown }[] };
+  const financial = await prisma.financialtransactions.findMany({
+    where: { transactionID: row.ID },
+    select: { code: true, amount: true },
+    orderBy: { code: "asc" },
+  });
+  return { row, financial };
+}
+
+function expectVisitTotals(
+  passSuffix: string,
+  expected: { kosten: number; paid: number; closed: boolean }
+): Assertion {
+  return async (ctx) => {
+    const { row } = await visitMoney(managedExtId(ctx, passSuffix));
+    const kosten = row ? Number(row.Stallingskosten ?? 0) : null;
+    const paid = row ? Number(row.AmountPaid ?? 0) : null;
+    const closed = row?.Date_checkout != null;
+    const ok =
+      kosten != null &&
+      paid != null &&
+      Math.abs(kosten - expected.kosten) < 0.005 &&
+      Math.abs(paid - expected.paid) < 0.005 &&
+      closed === expected.closed;
+    return {
+      label: `Totalen voor ${passSuffix}`,
+      ok,
+      expected: `kosten=${expected.kosten.toFixed(2)} paid=${expected.paid.toFixed(2)} closed=${expected.closed}`,
+      actual: row
+        ? `kosten=${kosten?.toFixed(2)} paid=${paid?.toFixed(2)} closed=${closed}`
+        : "geen transactie",
+    };
+  };
+}
+
+function expectFinancialCodes(passSuffix: string, expected: string[]): Assertion {
+  return async (ctx) => {
+    const { financial } = await visitMoney(managedExtId(ctx, passSuffix));
+    const actual = financial.map((entry) => entry.code ?? "").sort();
+    const wanted = [...expected].sort();
+    return {
+      label: `Financiële codes voor ${passSuffix}`,
+      ok: actual.length === wanted.length && actual.every((code, index) => code === wanted[index]),
+      expected: wanted.join(", ") || "(geen)",
+      actual: actual.join(", ") || "(geen)",
+    };
+  };
+}
+
+function expectBikeIn(passSuffix: string, bikeId: string): Assertion {
+  return async (ctx) => {
+    const { row } = await visitMoney(managedExtId(ctx, passSuffix));
+    return {
+      label: `bikeid_in voor ${passSuffix}`,
+      ok: row?.BarcodeFiets_in === bikeId,
+      expected: bikeId,
+      actual: row?.BarcodeFiets_in ?? "geen transactie",
+    };
+  };
+}
+
 /** The single archief row matches the closed managed visit (location, source, price). */
 function expectArchiefRow(
   passSuffix: string,
@@ -332,6 +406,69 @@ function expectPasidBarcode(passSuffix: string, barcode: (ctx: WriteTestContext)
 
 /** Barcode used by the save-bike scenario (run-unique). */
 const bikeBarcode = (ctx: WriteTestContext): string => "BC-" + ctx.runId;
+
+/** Barcode that must show up in barcoderegister / GET bikes. */
+const registerBarcode = (ctx: WriteTestContext): string => "BC-" + ctx.runId + "-reg";
+
+function expectPassCount(passSuffix: string, expected: number): Assertion {
+  return async (ctx) => {
+    const count = await prisma.accounts_pasids.count({
+      where: { PasID: ctx.pass(passSuffix), SiteID: ctx.siteID },
+    });
+    return {
+      label: `Aantal passen voor ${passSuffix}`,
+      ok: count === expected,
+      expected: String(expected),
+      actual: String(count),
+    };
+  };
+}
+
+function expectSystemSaldo(passSuffix: string, expected: number): Assertion {
+  return async (ctx) => {
+    const passID = ctx.pass(passSuffix);
+    const passes = await prisma.accounts_pasids.findMany({
+      where: { PasID: passID, SiteID: ctx.siteID },
+      select: { AccountID: true },
+    });
+    const accountID = passes.length === 1 ? await passTopAccountId(prisma, passes[0]?.AccountID ?? null) : null;
+    const acc = accountID
+      ? await prisma.accounts.findUnique({
+          where: { ID: accountID },
+          select: { saldo: true, account_type: true },
+        })
+      : null;
+    const saldo = acc != null ? Number(acc.saldo ?? 0) : null;
+    const ok =
+      passes.length === 1 &&
+      acc?.account_type === "SYSTEM" &&
+      saldo != null &&
+      Math.abs(saldo - expected) < 0.005;
+    return {
+      label: `Systeemaccount en saldo voor ${passSuffix}`,
+      ok,
+      expected: `1 pas, SYSTEM, ${expected.toFixed(2)}`,
+      actual:
+        passes.length !== 1
+          ? `${passes.length} pas(sen)`
+          : `${acc?.account_type ?? "geen account"} ${saldo == null ? "?" : saldo.toFixed(2)}`,
+    };
+  };
+}
+
+function expectRegisteredBike(barcode: (ctx: WriteTestContext) => string): Assertion {
+  return async (ctx) => {
+    const expected = barcode(ctx);
+    const bikes = await getBikes(ctx.bikeparkID);
+    const found = bikes.some((bike) => bike.barcode === expected);
+    return {
+      label: "GET bikes bevat de barcode",
+      ok: found,
+      expected: expected,
+      actual: found ? expected : `${bikes.length} fiets(en), barcode ontbreekt`,
+    };
+  };
+}
 
 function minutesAfter(ctx: WriteTestContext, minutes: number): Date {
   return new Date(ctx.baseTime.getTime() + minutes * 60 * 1000);
@@ -552,6 +689,131 @@ export const WRITE_SCENARIOS: WriteScenario[] = [
     ],
   },
   {
+    id: "managed-saldo-pin",
+    label: "Uitcheck boekt stallingskosten en amountpaid",
+    description:
+      "Een uitcheck van €3 die ook €3 pint laat het saldo staan: één Stallingstransactie −3 en één betaling in stalling +3. Dezelfde post nog eens voegt geen rij toe.",
+    writeMethods: ["queue managedtransactions"],
+    steps: [
+      {
+        run: async (ctx) => {
+          await enqueueManaged(ctx, "pin", {
+            checkindate: minutesAfter(ctx, 0).toISOString(),
+            checkoutdate: minutesAfter(ctx, 30).toISOString(),
+            checkouttype: "user",
+            stallingsduur: 30,
+            stallingskosten: 3,
+            amountpaid: 3,
+            paymenttypeid: 1,
+          });
+        },
+        processRuns: 1,
+      },
+      {
+        run: async (ctx) => {
+          await enqueueManaged(ctx, "pin", {
+            checkindate: minutesAfter(ctx, 0).toISOString(),
+            checkoutdate: minutesAfter(ctx, 30).toISOString(),
+            checkouttype: "user",
+            stallingsduur: 30,
+            stallingskosten: 3,
+            amountpaid: 3,
+            paymenttypeid: 1,
+          });
+        },
+        processRuns: 1,
+      },
+    ],
+    assert: [
+      expectManagedQueueProcessed(),
+      expectClosedTransactie("pin"),
+      expectVisitTotals("pin", { kosten: 3, paid: 3, closed: true }),
+      expectFinancialCodes("pin", ["Stallingstransactie", "betaling in stalling"]),
+      expectSaldo("pin", 0),
+    ],
+  },
+  {
+    id: "managed-saldo-correctie",
+    label: "Lagere stallingskosten boekt alleen het verschil",
+    description: "Een uitcheck van €3 zonder pin, daarna dezelfde transactie op €2, laat het saldo op −2 uitkomen.",
+    writeMethods: ["queue managedtransactions"],
+    steps: [
+      {
+        run: async (ctx) => {
+          await enqueueManaged(ctx, "corr", {
+            checkindate: minutesAfter(ctx, 0).toISOString(),
+            checkoutdate: minutesAfter(ctx, 20).toISOString(),
+            checkouttype: "user",
+            stallingsduur: 20,
+            stallingskosten: 3,
+            amountpaid: 0,
+          });
+        },
+        processRuns: 1,
+      },
+      {
+        run: async (ctx) => {
+          await enqueueManaged(ctx, "corr", {
+            checkindate: minutesAfter(ctx, 0).toISOString(),
+            checkoutdate: minutesAfter(ctx, 20).toISOString(),
+            checkouttype: "user",
+            stallingsduur: 20,
+            stallingskosten: 2,
+            amountpaid: 0,
+          });
+        },
+        processRuns: 1,
+      },
+    ],
+    assert: [
+      expectManagedQueueProcessed(),
+      expectVisitTotals("corr", { kosten: 2, paid: 0, closed: true }),
+      expectFinancialCodes("corr", ["Stallingstransactie", "Afwaardering in stalling"]),
+      expectSaldo("corr", -2),
+    ],
+  },
+  {
+    id: "managed-no-reopen",
+    label: "Post zonder checkoutdate heropent een gesloten bezoek niet",
+    description:
+      "Na een betaalde uitcheck blijft een latere post zonder checkoutdate dicht, met dezelfde totalen, het archief en het saldo. bikeid_in wordt wel bijgewerkt.",
+    writeMethods: ["queue managedtransactions"],
+    steps: [
+      {
+        run: async (ctx) => {
+          await enqueueManaged(ctx, "reopen", {
+            checkindate: minutesAfter(ctx, 0).toISOString(),
+            checkoutdate: minutesAfter(ctx, 15).toISOString(),
+            checkouttype: "user",
+            stallingsduur: 15,
+            stallingskosten: 3,
+            amountpaid: 3,
+            paymenttypeid: 1,
+          });
+        },
+        processRuns: 1,
+      },
+      {
+        run: async (ctx) => {
+          await enqueueManaged(ctx, "reopen", {
+            checkindate: minutesAfter(ctx, 0).toISOString(),
+            bikeid_in: "LATE-BIKE",
+          });
+        },
+        processRuns: 1,
+      },
+    ],
+    assert: [
+      expectManagedQueueProcessed(),
+      expectClosedTransactie("reopen"),
+      expectArchiefCount("reopen", 1),
+      expectVisitTotals("reopen", { kosten: 3, paid: 3, closed: true }),
+      expectFinancialCodes("reopen", ["Stallingstransactie", "betaling in stalling"]),
+      expectSaldo("reopen", 0),
+      expectBikeIn("reopen", "LATE-BIKE"),
+    ],
+  },
+  {
     id: "saldo",
     label: "Saldo opwaarderen (queue betalingen)",
     description:
@@ -581,6 +843,70 @@ export const WRITE_SCENARIOS: WriteScenario[] = [
       expectQueueProcessed("pasids"),
       expectQueueProcessed("betalingen"),
       expectSaldo("saldo", 10),
+    ],
+  },
+  {
+    id: "saldo-unknown-pass",
+    label: "Saldo opwaarderen zonder bestaande pas",
+    description:
+      "Een bekende pas krijgt saldo zonder tweede account. Een pas die nog niet bestaat krijgt een systeemaccount en het saldo.",
+    writeMethods: ["queue pasids", "queue betalingen"],
+    steps: [
+      {
+        run: async (ctx) => {
+          await addBikeToWachtrij(ctx.bikeparkID, {
+            barcode: "",
+            passID: ctx.pass("known"),
+            biketypeID: 1,
+            transactionDate: ctx.baseTime.toISOString(),
+          });
+        },
+        processRuns: 1,
+      },
+      {
+        run: async (ctx) => {
+          await addSaldoToWachtrij(ctx.bikeparkID, {
+            passID: ctx.pass("known"),
+            transactionDate: ctx.baseTime.toISOString(),
+            paymentTypeID: 1,
+            amount: 10,
+          });
+          await addSaldoToWachtrij(ctx.bikeparkID, {
+            passID: ctx.pass("fresh"),
+            idtype: 0,
+            transactionDate: ctx.baseTime.toISOString(),
+            paymentTypeID: 1,
+            amount: 10,
+          });
+        },
+        processRuns: 1,
+      },
+    ],
+    assert: [
+      expectQueueProcessed("betalingen"),
+      expectPassCount("known", 1),
+      expectSaldo("known", 10),
+      expectSystemSaldo("fresh", 10),
+    ],
+  },
+  {
+    id: "save-bike-register",
+    label: "Gekoppelde fiets in GET bikes",
+    description:
+      "Een pas met barcode schrijft barcoderegister. getBikes voor de stalling geeft die barcode terug.",
+    writeMethods: ["queue pasids"],
+    act: async (ctx) => {
+      await addBikeToWachtrij(ctx.bikeparkID, {
+        barcode: registerBarcode(ctx),
+        passID: ctx.pass("register"),
+        biketypeID: 1,
+        transactionDate: ctx.baseTime.toISOString(),
+      });
+    },
+    assert: [
+      expectQueueProcessed("pasids"),
+      expectPasidBarcode("register", registerBarcode),
+      expectRegisteredBike(registerBarcode),
     ],
   },
   {

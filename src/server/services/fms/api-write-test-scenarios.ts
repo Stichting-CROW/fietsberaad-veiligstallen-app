@@ -40,6 +40,10 @@ export type ApiWriteTestContext = {
   lastHttpStatus?: number;
   createdBezettingTmpId?: number;
   createdSyncId?: number;
+  /** GET balance of an unregistered pass, recorded before the top-up. */
+  unknownPassBalanceBefore?: number;
+  /** Pass rows for that id before the top-up. */
+  unknownPassRowsBefore?: number;
   previousLockerUrl?: string | null;
   legacyGoneStatus?: { transactions: number; completed: number };
   lockerGoneStatus?: {

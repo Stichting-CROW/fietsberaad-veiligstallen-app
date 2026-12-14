@@ -158,6 +158,7 @@ async function teardownRun(ctx: WriteTestContext): Promise<void> {
     where: { externalTransactionID: { startsWith: prefix } },
   });
   await prisma.new_wachtrij_betalingen.deleteMany({ where: { passID: { startsWith: prefix } } });
+  await prisma.barcoderegister.deleteMany({ where: { Barcode: { startsWith: `BC-${ctx.runId}` } } });
   if (ctx.syncQueueIds.length > 0) {
     await prisma.new_wachtrij_sync.deleteMany({ where: { ID: { in: ctx.syncQueueIds } } });
   }

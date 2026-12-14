@@ -16,6 +16,7 @@ import {
 } from "./bikepark-service";
 import { bikepassKey, findBikepassIds, getBikepassByPassId } from "./account-service";
 import { passtype2integer } from "../fms/fms-idtypes";
+import { instantToDbDateTime, parseApiInstant } from "../fms/api-datetime";
 import { updateRowsById } from "./batch-sql";
 import {
   ARCHIEF_SOURCE_V4_MANAGED,
@@ -25,6 +26,7 @@ import {
   writeTransactiesArchiefFromManaged,
   type WriteTransactiesArchiefInput,
 } from "./transacties-archief-service";
+import { mergeManagedVisitMoney } from "./managed-visit-merge";
 import { bookManagedVisitFees, type ManagedFeeVisit } from "./stallingskosten-booking";
 
 type Prisma = Omit<
@@ -54,6 +56,10 @@ export type ManagedTransactionInput = {
   checkouttype?: string | null;
   stallingsduur?: number | null;
   stallingskosten?: number | string | null;
+  /** Total paid at the stalling for this visit, pin or cash. Not an extra on top of an earlier post. */
+  amountpaid?: number | string | null;
+  /** 1 = betaling in de stalling, 2 = kwijtschelding. Defaults to 1 when amountpaid is set. */
+  paymenttypeid?: number | null;
   sectionid?: string;
   sectionid_checkin?: string;
   sectionid_out?: string;
@@ -78,16 +84,15 @@ export type PutManagedTransactionInput = {
   sections?: SectionBatch;
 };
 
-function parseDate(val: string | Date | null | undefined): Date {
-  if (val == null) throw new Error("Datum is verplicht");
-  const d = val instanceof Date ? val : new Date(String(val));
-  if (Number.isNaN(d.getTime())) throw new Error("Ongeldige datum");
-  return d;
+/** Client timestamp: Z or offset. A Date is already that instant. */
+function instantOf(val: string | Date | null | undefined): Date {
+  if (val == null || String(val).trim() === "") throw new Error("Datum is verplicht");
+  return val instanceof Date ? val : parseApiInstant(val);
 }
 
-function toDecimal(val: number | string | null | undefined): Decimal | null {
-  if (val === undefined || val === null || val === "") return null;
-  return new Decimal(val);
+/** Instant → DATETIME digits (Amsterdam wall clock on the UTC components). */
+function storedOf(val: string | Date | null | undefined): Date {
+  return instantToDbDateTime(instantOf(val));
 }
 
 export function validateManagedTransaction(managed: ManagedTransactionInput): void {
@@ -99,6 +104,7 @@ export function validateManagedTransaction(managed: ManagedTransactionInput): vo
   if (!idcode) throw new Error("idcode is verplicht");
 
   if (!managed.checkindate) throw new Error("checkindate is verplicht");
+  instantOf(managed.checkindate);
 
   const checkintype = (managed.checkintype ?? "").toLowerCase();
   if (!CHECK_TYPES.has(checkintype)) {
@@ -110,11 +116,8 @@ export function validateManagedTransaction(managed: ManagedTransactionInput): vo
     if (!CHECK_TYPES.has(checkouttype)) {
       throw new Error(`checkouttype '${managed.checkouttype}' niet toegestaan`);
     }
-    if (managed.stallingsduur == null) throw new Error("stallingsduur is verplicht bij checkoutdate");
-    if (managed.stallingskosten == null) throw new Error("stallingskosten is verplicht bij checkoutdate");
-
-    const checkin = parseDate(managed.checkindate);
-    const checkout = parseDate(managed.checkoutdate);
+    const checkin = instantOf(managed.checkindate);
+    const checkout = instantOf(managed.checkoutdate);
     if (checkout.getTime() < checkin.getTime()) {
       throw new Error("checkoutdate moet >= checkindate zijn");
     }
@@ -130,12 +133,9 @@ export function applyManagedCheckoutDefaults(managed: ManagedTransactionInput): 
     next.checkouttype = "user";
   }
   if (next.stallingsduur == null && next.checkindate) {
-    const checkin = parseDate(next.checkindate);
-    const checkout = parseDate(next.checkoutdate);
+    const checkin = instantOf(next.checkindate);
+    const checkout = instantOf(next.checkoutdate);
     next.stallingsduur = Math.max(0, Math.floor((checkout.getTime() - checkin.getTime()) / 60000));
-  }
-  if (next.stallingskosten == null) {
-    next.stallingskosten = 0;
   }
   return next;
 }
@@ -144,10 +144,6 @@ export async function putManagedTransaction(
   tx: Prisma,
   input: PutManagedTransactionInput
 ): Promise<{ transactionID: number; created: boolean }> {
-  const managed = applyManagedCheckoutDefaults(input.managed);
-  validateManagedTransaction(managed);
-  input = { ...input, managed };
-
   const bikepark = await getBikeparkByExternalID(input.bikeparkID, input.bikeparks);
   if (!bikepark?.StallingsID) {
     throw new Error(`Locatie ${input.bikeparkID} niet gevonden`);
@@ -175,116 +171,57 @@ export async function putManagedTransaction(
     }
   }
 
-  const transactiesModel = tx.transacties;
-  const externalTransactionID = input.managed.externaltransactionid.trim();
-  const checkindate = parseDate(input.managed.checkindate);
-  const hasCheckout =
-    input.managed.checkoutdate != null && String(input.managed.checkoutdate).trim() !== "";
-
-  const rowData = {
-    ZipID: bikepark.ZipID ?? null,
-    FietsenstallingID: stallingsID,
-    SectieID: sectionId,
-    SectieID_uit: input.managed.sectionid_out ?? null,
-    PlaceID: input.managed.placeid != null ? BigInt(input.managed.placeid) : null,
-    ExternalPlaceID: input.managed.externalplaceid ?? null,
-    ExternalTransactionID: externalTransactionID,
-    PassUUID: input.managed.passuuid ?? null,
-    PasID: input.managed.idcode.trim(),
-    Pastype: passtype2integer(input.managed.idtype ?? 0),
-    BarcodeFiets_in: input.managed.bikeid_in ?? null,
-    BarcodeFiets_uit: input.managed.bikeid_out ?? null,
-    Date_checkin: checkindate,
-    Date_checkout: hasCheckout ? parseDate(input.managed.checkoutdate) : null,
-    Stallingsduur: hasCheckout ? input.managed.stallingsduur ?? null : null,
-    Type_checkin: input.managed.checkintype.toLowerCase(),
-    Type_checkout: hasCheckout ? (input.managed.checkouttype ?? "user").toLowerCase() : null,
-    Stallingskosten: hasCheckout ? toDecimal(input.managed.stallingskosten) : new Decimal(0),
-    Tariefstaffels: input.managed.tariefstaffels ?? null,
-    BikeTypeID: input.managed.biketypeid ?? 1,
-    ClientTypeID: input.managed.clienttypeid ?? 1,
-    Reserveringsduur: input.managed.reserveringsduur ?? null,
-    ExploitantID: bikepark.ExploitantID ?? null,
-    dateModified: new Date(),
-  };
-
-  const existing = await transactiesModel.findFirst({
+  const existingRow = await tx.transacties.findFirst({
     where: {
       FietsenstallingID: stallingsID,
-      ExternalTransactionID: externalTransactionID,
+      ExternalTransactionID: input.managed.externaltransactionid.trim(),
     },
-    select: { ID: true },
+    select: { ID: true, ...EXISTING_MANAGED_SELECT },
   });
+  const places = new Set<string>();
+  if (input.managed.placeid != null) places.add(`${input.managed.placeid}:${section.sectieId}`);
+  const plan = await planManagedWrite(input, places, existingRow);
 
-  const saved = existing
-    ? await transactiesModel.update({
-        where: { ID: existing.ID },
-        data: rowData,
+  const saved = existingRow
+    ? await tx.transacties.update({
+        where: { ID: existingRow.ID },
+        data: plan.rowData,
       })
-    : await transactiesModel.create({ data: rowData });
+    : await tx.transacties.create({ data: plan.rowData });
 
-  await syncParkedStateFromManaged(tx, {
-    bikepark,
-    stallingsID: input.bikeparkID,
-    sectionID: sectionId,
-    passID: input.managed.idcode.trim(),
-    idtype: input.managed.idtype ?? 0,
-    parked: !hasCheckout,
-  });
-
-  if (hasCheckout) {
-    const citycode = (bikepark.ZipID ?? "").trim();
-    if (!citycode) {
-      throw new Error(`Geen citycode (ZipID) voor locatie ${stallingsID}`);
-    }
-    await writeTransactiesArchiefFromManaged(archiefDb(tx), {
-      citycode,
-      locationid: stallingsID,
-      sectionid: sectionId,
-      sectionidOut: input.managed.sectionid_out ?? null,
-      placeid: input.managed.placeid ?? null,
-      externalplaceid: input.managed.externalplaceid ?? null,
-      checkindate,
-      checkoutdate: parseDate(input.managed.checkoutdate),
-      checkintype: input.managed.checkintype,
-      checkouttype: input.managed.checkouttype ?? "user",
-      price: input.managed.stallingskosten ?? 0,
-      clienttypeid: input.managed.clienttypeid ?? 1,
-      biketypeid: input.managed.biketypeid ?? 1,
-      exploitantid: bikepark.ExploitantID ?? null,
-      reservationtime: input.managed.reserveringsduur ?? null,
-      source: ARCHIEF_SOURCE_V4_MANAGED,
-      transactionId: saved.ID,
-      daybeginsat: bikepark.dayBeginsAt ?? undefined,
+  if (plan.parked) {
+    const bikepass = await getBikepassByPassId(tx, plan.parked.passID, plan.parked.siteID, plan.parked.pastype);
+    await tx.accounts_pasids.update({
+      where: { ID: bikepass.ID },
+      data: {
+        huidigeFietsenstallingId: plan.parked.parked ? plan.parked.stallingsID : null,
+        huidigeSectieId: plan.parked.parked ? plan.parked.sectionID : null,
+        dateModified: new Date(),
+      },
     });
+  }
+
+  if (plan.archief) {
+    await writeTransactiesArchiefFromManaged(archiefDb(tx), { ...plan.archief, transactionId: saved.ID });
   } else {
     await deleteManagedTransactiesArchief(archiefDb(tx), saved.ID);
   }
 
-  if (bikepark.SiteID) {
+  if (plan.parked) {
     await bookManagedVisitFees(feeDb(tx), [
-      feeVisitFromRow(rowData, saved.ID, bikepark.SiteID, pastypeFromIdtype(input.managed.idtype ?? 0)),
+      feeVisitFromRow(plan.rowData, saved.ID, plan.parked.siteID, plan.parked.pastype, plan.money),
     ]);
   }
 
-  return { transactionID: saved.ID, created: !existing };
+  return { transactionID: saved.ID, created: !existingRow };
 }
 
 function feeVisitFromRow(
-  row: {
-    Stallingskosten: Decimal | number | null;
-    Date_checkout: Date | null;
-    Date_checkin: Date;
-    FietsenstallingID: string;
-    SectieID: string;
-    SectieID_uit: string | null;
-    BikeTypeID: number;
-    PlaceID: bigint | null;
-    PasID: string;
-  },
+  row: ManagedRowData,
   transactionID: number,
   siteID: string,
-  pastype: string
+  pastype: string,
+  money: VisitMoney
 ): ManagedFeeVisit {
   return {
     transactionID,
@@ -297,7 +234,20 @@ function feeVisitFromRow(
     siteID,
     passID: row.PasID,
     pastype,
+    bookMoney: money.bookMoney,
+    amountPaid: money.amountPaid,
+    paymentTypeID: money.paymentTypeID,
+    previousPassID: money.previousPassID,
+    previousPastype: money.previousPastype,
+    previousPaymentTypeID: money.previousPaymentTypeID,
   };
+}
+
+function amountOrNull(value: number | string | null | undefined): number | null {
+  if (value == null || String(value).trim() === "") return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error("Ongeldig bedrag");
+  return parsed;
 }
 
 function pastypeFromIdtype(idtype: number): string {
@@ -306,33 +256,8 @@ function pastypeFromIdtype(idtype: number): string {
   return "sleutelhanger";
 }
 
-/** Keep accounts_pasids parked flags in sync so occupation sync can see managed visits. */
-async function syncParkedStateFromManaged(
-  tx: Prisma,
-  input: {
-    bikepark: { SiteID: string | null };
-    stallingsID: string;
-    sectionID: string;
-    passID: string;
-    idtype: number;
-    parked: boolean;
-  }
-): Promise<void> {
-  if (!input.bikepark.SiteID) return;
-  const bikepass = await getBikepassByPassId(
-    tx,
-    input.passID,
-    input.bikepark.SiteID,
-    pastypeFromIdtype(input.idtype)
-  );
-  await tx.accounts_pasids.update({
-    where: { ID: bikepass.ID },
-    data: {
-      huidigeFietsenstallingId: input.parked ? input.stallingsID : null,
-      huidigeSectieId: input.parked ? input.sectionID : null,
-      dateModified: new Date(),
-    },
-  });
+function pastypeStringFromStored(pastype: number | null): string {
+  return pastypeFromIdtype(pastype ?? 0);
 }
 
 const TRANSACTIE_COLUMNS = [
@@ -354,6 +279,8 @@ const TRANSACTIE_COLUMNS = [
   "Type_checkin",
   "Type_checkout",
   "Stallingskosten",
+  "AmountPaid",
+  "PaymentTypeID",
   "Tariefstaffels",
   "BikeTypeID",
   "ClientTypeID",
@@ -381,6 +308,8 @@ type ManagedRowData = {
   Type_checkin: string;
   Type_checkout: string | null;
   Stallingskosten: Decimal;
+  AmountPaid: Decimal;
+  PaymentTypeID: number | null;
   Tariefstaffels: string | null;
   BikeTypeID: number;
   ClientTypeID: number;
@@ -389,10 +318,80 @@ type ManagedRowData = {
   dateModified: Date;
 };
 
+export type ExistingManaged = {
+  PasID: string;
+  Pastype: number | null;
+  Date_checkout: Date | null;
+  Type_checkout: string | null;
+  Stallingsduur: number | null;
+  Stallingskosten: Decimal | null;
+  AmountPaid: Decimal | null;
+  PaymentTypeID: number | null;
+  BarcodeFiets_uit: string | null;
+  SectieID_uit: string | null;
+  ClientTypeID: number;
+  BikeTypeID: number;
+  Tariefstaffels: string | null;
+  Reserveringsduur: number | null;
+};
+
+export type ExistingManagedRow = ExistingManaged & {
+  FietsenstallingID: string;
+  ExternalTransactionID: string | null;
+};
+
+function existingFromRow(row: ManagedRowData): ExistingManaged {
+  return {
+    PasID: row.PasID,
+    Pastype: row.Pastype,
+    Date_checkout: row.Date_checkout,
+    Type_checkout: row.Type_checkout,
+    Stallingsduur: row.Stallingsduur,
+    Stallingskosten: row.Stallingskosten,
+    AmountPaid: row.AmountPaid,
+    PaymentTypeID: row.PaymentTypeID,
+    BarcodeFiets_uit: row.BarcodeFiets_uit,
+    SectieID_uit: row.SectieID_uit,
+    ClientTypeID: row.ClientTypeID,
+    BikeTypeID: row.BikeTypeID,
+    Tariefstaffels: row.Tariefstaffels,
+    Reserveringsduur: row.Reserveringsduur,
+  };
+}
+
+const EXISTING_MANAGED_SELECT = {
+  FietsenstallingID: true,
+  ExternalTransactionID: true,
+  PasID: true,
+  Pastype: true,
+  Date_checkout: true,
+  Type_checkout: true,
+  Stallingsduur: true,
+  Stallingskosten: true,
+  AmountPaid: true,
+  PaymentTypeID: true,
+  BarcodeFiets_uit: true,
+  SectieID_uit: true,
+  ClientTypeID: true,
+  BikeTypeID: true,
+  Tariefstaffels: true,
+  Reserveringsduur: true,
+} as const;
+
+type VisitMoney = {
+  bookMoney: boolean;
+  amountPaid: number;
+  paymentTypeID: number | null;
+  previousPassID: string | null;
+  previousPastype: string | null;
+  previousPaymentTypeID: number | null;
+};
+
 type PlannedManaged = {
   queueID: number;
   rowData: ManagedRowData;
   hasCheckout: boolean;
+  money: VisitMoney;
   archief: WriteTransactiesArchiefInput | null;
   parked: {
     siteID: string;
@@ -408,8 +407,17 @@ function managedWriteKey(row: ManagedRowData): string {
   return `${row.FietsenstallingID}\0${row.ExternalTransactionID}`;
 }
 
-/** Same checks and row shape as putManagedTransaction, without writing. */
-async function planManagedWrite(input: PutManagedTransactionInput, places: Set<string>): Promise<Omit<PlannedManaged, "queueID">> {
+/**
+ * Same checks and row shape as putManagedTransaction, without writing.
+ * `existing` is the visit as this post finds it (an earlier post in the same batch counts).
+ * `stored` is the row in the database, which the booked money belongs to.
+ */
+async function planManagedWrite(
+  input: PutManagedTransactionInput,
+  places: Set<string>,
+  existing: ExistingManaged | null,
+  stored: ExistingManaged | null = existing
+): Promise<Omit<PlannedManaged, "queueID">> {
   const managed = applyManagedCheckoutDefaults(input.managed);
   validateManagedTransaction(managed);
 
@@ -430,8 +438,32 @@ async function planManagedWrite(input: PutManagedTransactionInput, places: Set<s
   }
 
   const externalTransactionID = managed.externaltransactionid.trim();
-  const checkindate = parseDate(managed.checkindate);
-  const hasCheckout = managed.checkoutdate != null && String(managed.checkoutdate).trim() !== "";
+  const checkindate = storedOf(managed.checkindate);
+  const postedCheckout = managed.checkoutdate != null && String(managed.checkoutdate).trim() !== "";
+  const pastype = passtype2integer(managed.idtype ?? 0);
+  const merged = mergeManagedVisitMoney(
+    existing
+      ? {
+          pasID: existing.PasID,
+          pastype: existing.Pastype ?? 0,
+          closed: existing.Date_checkout != null,
+          stallingskosten: Number(existing.Stallingskosten ?? 0),
+          amountPaid: Number(existing.AmountPaid ?? 0),
+          paymentTypeID: existing.PaymentTypeID,
+        }
+      : null,
+    {
+      hasCheckout: postedCheckout,
+      stallingskosten: amountOrNull(input.managed.stallingskosten),
+      amountPaid: amountOrNull(input.managed.amountpaid),
+      paymentTypeID: input.managed.paymenttypeid ?? null,
+      pasID: managed.idcode.trim(),
+      pastype,
+      checkoutType: (managed.checkouttype ?? "user").toLowerCase(),
+      clientTypeID: managed.clienttypeid ?? 1,
+    }
+  );
+  const hasCheckout = merged.hasCheckout;
   const rowData: ManagedRowData = {
     ZipID: bikepark.ZipID ?? null,
     FietsenstallingID: stallingsID,
@@ -441,16 +473,18 @@ async function planManagedWrite(input: PutManagedTransactionInput, places: Set<s
     ExternalPlaceID: managed.externalplaceid ?? null,
     ExternalTransactionID: externalTransactionID,
     PassUUID: managed.passuuid ?? null,
-    PasID: managed.idcode.trim(),
-    Pastype: passtype2integer(managed.idtype ?? 0),
+    PasID: merged.pasID,
+    Pastype: merged.pastype,
     BarcodeFiets_in: managed.bikeid_in ?? null,
     BarcodeFiets_uit: managed.bikeid_out ?? null,
     Date_checkin: checkindate,
-    Date_checkout: hasCheckout ? parseDate(managed.checkoutdate) : null,
-    Stallingsduur: hasCheckout ? managed.stallingsduur ?? null : null,
+    Date_checkout: postedCheckout ? storedOf(managed.checkoutdate) : null,
+    Stallingsduur: postedCheckout ? managed.stallingsduur ?? null : null,
     Type_checkin: managed.checkintype.toLowerCase(),
-    Type_checkout: hasCheckout ? (managed.checkouttype ?? "user").toLowerCase() : null,
-    Stallingskosten: hasCheckout ? toDecimal(managed.stallingskosten) ?? new Decimal(0) : new Decimal(0),
+    Type_checkout: postedCheckout ? (managed.checkouttype ?? "user").toLowerCase() : null,
+    Stallingskosten: new Decimal(merged.stallingskosten),
+    AmountPaid: new Decimal(merged.amountPaid),
+    PaymentTypeID: merged.paymentTypeID,
     Tariefstaffels: managed.tariefstaffels ?? null,
     BikeTypeID: managed.biketypeid ?? 1,
     ClientTypeID: managed.clienttypeid ?? 1,
@@ -458,27 +492,38 @@ async function planManagedWrite(input: PutManagedTransactionInput, places: Set<s
     ExploitantID: bikepark.ExploitantID ?? null,
     dateModified: new Date(),
   };
+  if (merged.preserveCheckout && existing) {
+    rowData.Date_checkout = existing.Date_checkout;
+    rowData.Type_checkout = existing.Type_checkout;
+    rowData.Stallingsduur = existing.Stallingsduur;
+    rowData.BarcodeFiets_uit = existing.BarcodeFiets_uit;
+    rowData.SectieID_uit = existing.SectieID_uit;
+    rowData.ClientTypeID = existing.ClientTypeID;
+    rowData.BikeTypeID = existing.BikeTypeID;
+    rowData.Tariefstaffels = existing.Tariefstaffels;
+    rowData.Reserveringsduur = existing.Reserveringsduur;
+  }
 
   let archief: WriteTransactiesArchiefInput | null = null;
-  if (hasCheckout) {
+  if (hasCheckout && rowData.Date_checkout) {
     const citycode = (bikepark.ZipID ?? "").trim();
     if (!citycode) throw new Error(`Geen citycode (ZipID) voor locatie ${stallingsID}`);
     archief = {
       citycode,
       locationid: stallingsID,
       sectionid: sectionId,
-      sectionidOut: managed.sectionid_out ?? null,
+      sectionidOut: rowData.SectieID_uit,
       placeid: managed.placeid ?? null,
       externalplaceid: managed.externalplaceid ?? null,
       checkindate,
-      checkoutdate: parseDate(managed.checkoutdate),
-      checkintype: managed.checkintype,
-      checkouttype: managed.checkouttype ?? "user",
-      price: managed.stallingskosten ?? 0,
-      clienttypeid: managed.clienttypeid ?? 1,
-      biketypeid: managed.biketypeid ?? 1,
+      checkoutdate: rowData.Date_checkout,
+      checkintype: rowData.Type_checkin,
+      checkouttype: rowData.Type_checkout ?? "user",
+      price: merged.stallingskosten,
+      clienttypeid: rowData.ClientTypeID,
+      biketypeid: rowData.BikeTypeID,
       exploitantid: bikepark.ExploitantID ?? null,
-      reservationtime: managed.reserveringsduur ?? null,
+      reservationtime: rowData.Reserveringsduur,
       source: ARCHIEF_SOURCE_V4_MANAGED,
       daybeginsat: bikepark.dayBeginsAt ?? undefined,
     };
@@ -487,15 +532,60 @@ async function planManagedWrite(input: PutManagedTransactionInput, places: Set<s
   const parked = bikepark.SiteID
     ? {
         siteID: bikepark.SiteID,
-        passID: managed.idcode.trim(),
-        pastype: pastypeFromIdtype(managed.idtype ?? 0),
+        passID: rowData.PasID,
+        pastype: pastypeStringFromStored(rowData.Pastype),
         stallingsID: input.bikeparkID,
         sectionID: sectionId,
         parked: !hasCheckout,
       }
     : null;
+  const passChanged =
+    stored != null &&
+    (stored.PasID !== merged.pasID || (stored.Pastype ?? 0) !== merged.pastype);
+  const money: VisitMoney = {
+    bookMoney: merged.bookMoney,
+    amountPaid: merged.amountPaid,
+    paymentTypeID: merged.paymentTypeID,
+    previousPassID: passChanged && stored ? stored.PasID : null,
+    previousPastype: passChanged && stored ? pastypeStringFromStored(stored.Pastype) : null,
+    previousPaymentTypeID: stored?.PaymentTypeID ?? null,
+  };
 
-  return { rowData, hasCheckout, archief, parked };
+  return { rowData, hasCheckout, money, archief, parked };
+}
+
+/**
+ * Plan a batch in queue order. A post sees the visit as the earlier posts in this batch left it,
+ * so a later post without checkoutdate does not reopen a visit closed earlier in the same batch.
+ */
+export async function planManagedBatch(
+  items: { queueID: number; input: PutManagedTransactionInput }[],
+  places: Set<string>,
+  existingRows: ExistingManagedRow[]
+): Promise<{ planned: PlannedManaged[]; failed: { queueID: number; error: string }[] }> {
+  const storedByKey = new Map<string, ExistingManaged>(
+    existingRows.map((row) => [`${row.FietsenstallingID}\0${row.ExternalTransactionID ?? ""}`, row])
+  );
+  const currentByKey = new Map<string, ExistingManaged>(storedByKey);
+  const planned: PlannedManaged[] = [];
+  const failed: { queueID: number; error: string }[] = [];
+  for (const item of items) {
+    try {
+      const bikepark = await getBikeparkByExternalID(item.input.bikeparkID, item.input.bikeparks);
+      const key = `${bikepark?.StallingsID ?? ""}\0${item.input.managed.externaltransactionid.trim()}`;
+      const plan = await planManagedWrite(
+        item.input,
+        places,
+        currentByKey.get(key) ?? null,
+        storedByKey.get(key) ?? null
+      );
+      currentByKey.set(managedWriteKey(plan.rowData), existingFromRow(plan.rowData));
+      planned.push({ queueID: item.queueID, ...plan });
+    } catch (e) {
+      failed.push({ queueID: item.queueID, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { planned, failed };
 }
 
 async function upsertTransactiesBatch(tx: Prisma, rows: ManagedRowData[]): Promise<void> {
@@ -504,7 +594,7 @@ async function upsertTransactiesBatch(tx: Prisma, rows: ManagedRowData[]): Promi
   const tuples = rows.map((row) => {
     const values = TRANSACTIE_COLUMNS.map((column) => {
       const value = row[column];
-      if (column === "Stallingskosten") return value instanceof Decimal ? value.toString() : value;
+      if (column === "Stallingskosten" || column === "AmountPaid") return value instanceof Decimal ? value.toString() : value;
       if (column === "PlaceID") return value == null ? null : value.toString();
       return value;
     });
@@ -545,15 +635,18 @@ export async function putManagedTransactionsBatch(
     }
   }
   const places = await findPlacesInSections(placePairs);
-
-  const planned: PlannedManaged[] = [];
-  for (const item of items) {
-    try {
-      planned.push({ queueID: item.queueID, ...(await planManagedWrite(item.input, places)) });
-    } catch (e) {
-      failed.push({ queueID: item.queueID, error: e instanceof Error ? e.message : String(e) });
-    }
-  }
+  const externalIds = [...new Set(
+    items.map((item) => item.input.managed.externaltransactionid.trim()).filter((id) => id.length > 0)
+  )];
+  const existingRows: ExistingManagedRow[] = externalIds.length === 0
+    ? []
+    : await tx.transacties.findMany({
+        where: { ExternalTransactionID: { in: externalIds } },
+        select: EXISTING_MANAGED_SELECT,
+      });
+  const plannedBatch = await planManagedBatch(items, places, existingRows);
+  const planned = plannedBatch.planned;
+  failed.push(...plannedBatch.failed);
 
   const passIds = await findBikepassIds(
     tx,
@@ -591,7 +684,7 @@ export async function putManagedTransactionsBatch(
   const ok = [...okIds];
 
   await upsertTransactiesBatch(tx, visits.map((item) => item.rowData));
-  const savedIds = visits.length === 0
+  const savedIds: { ID: number; FietsenstallingID: string; ExternalTransactionID: string | null }[] = visits.length === 0
     ? []
     : await tx.transacties.findMany({
         where: {
@@ -651,7 +744,7 @@ export async function putManagedTransactionsBatch(
     visits.flatMap((item) => {
       const transactionID = transactionIdOf(item);
       if (typeof transactionID !== "number" || !item.parked) return [];
-      return [feeVisitFromRow(item.rowData, transactionID, item.parked.siteID, item.parked.pastype)];
+      return [feeVisitFromRow(item.rowData, transactionID, item.parked.siteID, item.parked.pastype, item.money)];
     })
   );
 

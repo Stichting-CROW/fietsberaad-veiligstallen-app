@@ -1,5 +1,69 @@
 # App updates VeiligStallen
 
+## VeiligStallen 2026-12-14
+
+**Features**
+
+- feat(contactpersonen): Automatic controle reminder emails are BCC'd to info@veiligstallen.nl; every sent reminder (automatic and manual) is logged in the database; max. 1 reminder per 30 days and max. 3 reminders without a controle (#255)
+- Implement most missing ColdFusion functionalities (alpha version) (#253):
+  - Citizen accounts, subscriptions (beheer dialog) and saldo/pas/abonnementen reports
+  - Buurtstallingen module, bulk reservations, NS stallingen sync, stalling display screens and presentations
+  - Background tasks: scheduler, queue and new page Beheer → Achtergrondprocessen (all schedules disabled by default)
+  - Privacy retention job (following ColdFusion `privacy.cfm`) with a run log
+- FMS API v4: Wilmar/Lumiguide writes via the Next.js wachtrij; managed check-in/out; legacy In/Uit, completedtransactions and locker writes return 410 (#232)
+- FMS API v4: Book the parking fee at checkout, track section Bezetting for managed transactions and store the login as bezettingsdata source (#254)
+- FMS API v4: Subscriptions are only sold on the website; `POST …/locations/{id}/subscriptions` returns 410 (#254)
+- FMS API v4: Payments at the stalling (`amountpaid`, `paymenttypeid`) for managed transactions; a repeated post books only the difference (#256)
+- FMS API v4: `POST …/subscriptions/link` links a scanned barcode to a subscription or falls back to koppelpas; `occupation` with `data.bikes` returns `opentransactionids` (#256)
+- FMS API v4: `GET …/idcodes/{idtype}/{idcode}/history` (acceptance and local only, 404 on production) (#256)
+- FMS API v4: Permits apply per stalling instead of per account (#256)
+- Wachtrij: An unknown pass gets a system account and linked bike barcodes are registered
+- Saldo: Stallingstegoed is recalculated the ColdFusion way and shown on the saldo pages
+- feat(reports): PDF export for beheer reports
+- Test pages: Stalling status (recent parking, payments and operators), Saldo-analyse and Overdracht (Wilmar)
+- Stalling editor: Occupation source list is built from the sources that supplied bezettingsdata (#254)
+- Publish FMS v4 API docs at /docs/api/v4, swagger docs for the reporting API (v4 in API path) and Wilmar v4 handleiding (#239, #242, #251)
+- feat(reports): Add result view toggle for charts and tables (#245)
+- feat(google_osm): In API end points, only show stallingen met datacontrole
+- feat(Export): Allow to export raw transactions for a full year
+- feat(Export): Keep cached CSV's forever (don't delete after 3 months)
+- feat(beheer): If 'unauthorized' but Fietsberaad login: button to switch organisation
+- feat: Tag and barcode test reports for pass and bike-sticker lookup
+- Homepage compact list (#241)
+
+**Bug Fixes**
+
+- Hotfix: Reports only show stallingen of the active data owner (#253)
+- Keep section capacity and stalling transaction ids aligned with ColdFusion (#247, #249)
+- fix(Export): On tab focus, don't refetch year buttons
+- fix: Fetch same-host FMS test URLs via loopback on ACC (#234)
+- fix(fms-api-compare): Don't proxy Transactions API tests
+- FMS API v4: Balance, subscription, bike and history routes return 404 for a location outside the citycode (#256)
+- FMS API v4: A post without checkoutdate no longer reopens a closed visit; batches keep a checkout closed when a later check-in follows; times without Z or offset are rejected (#256)
+- fix(reports): Charts stay scoped to the selected stalling
+- Stalling editor: Time fields select on click; tariff input no longer loses digits (#256)
+- Beheer left menu: consistent item text sizes
+
+**Improvements**
+
+- style(Export): Show 1 loading spinner, not 2
+- Users overview: organisation filter defaults to 'all organisations' (#240)
+- Beheer menu 'Acceptatie (docker)' renamed to 'Testomgeving' (#253)
+- Parkeersimulatie removed (#253)
+
+**Technical**
+
+- Database: run `docs/deploy/transactions-finish-release.sql` (see `docs/deploy/transactions-finish-release.md`) before deploying (#253)
+- Database: create table `contacts_controlemails` by hand using `prisma/migrations/20261119150000_add_contacts_controlemails/migration.sql`, as production keeps no Prisma migration history (#255)
+- Database: run `docs/deploy/fms-v4-payments-release.sql` (adds `transacties.AmountPaid` and `PaymentTypeID`) and `docs/deploy/fms-v4-collation-fix.sql` **before** deploying; see `docs/deploy/fms-v4-payments-release.md` (#256)
+- Auth cookies are renamed to `veiligstallen.*` so local sessions stay separate from other apps; all users have to log in again once after the deploy
+- Acceptance sets `SIM_ACCOUNTS_ENABLED=1` for simulated citizen accounts (`@example.test` only); never set it on production (#256)
+- Prisma: fix swapped relations on `abonnementsvorm_fietstype` (#256)
+- Scripts to turn Azure HTTP tracing on and off for the FMS webservice (`azure/fms-http-trace`)
+- Refactor parking data types to use `VSFietsenstallingLijst` (#241)
+- Generated OpenAPI markdown/pdf no longer tracked under public/api-docs
+- Remove unused scripts, update outdated README
+
 ## VeiligStallen 2026-08-20
 
 **Features**

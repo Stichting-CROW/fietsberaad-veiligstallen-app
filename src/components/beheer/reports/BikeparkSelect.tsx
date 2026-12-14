@@ -64,15 +64,18 @@ const BikeparkSelect: React.FC<BikeparkSelectProps> = ({
   // };
 
   const getDisplayText = () => {
-    if (selectedBikeparkIDs.length === 0) {
+    const listedIds = bikeparks.flatMap((park) => (park.StallingsID ? [park.StallingsID] : []));
+    const selectedInList = selectedBikeparkIDs.filter((id) => listedIds.includes(id));
+    if (selectedInList.length === 0) {
       return singleSelection ? "Geen stalling" : "Geen stallingen";
-    } else if (selectedBikeparkIDs.length === 1) {
-      return bikeparks.find(park => park.StallingsID === selectedBikeparkIDs[0])?.Title?.trim() || "";
-    } else if (selectedBikeparkIDs.length < bikeparks.length) {
-      return `${selectedBikeparkIDs.length} Stallingen`;
-    } else {
-      return `Alle stallingen`;
     }
+    if (selectedInList.length === 1) {
+      return bikeparks.find((park) => park.StallingsID === selectedInList[0])?.Title?.trim() || "";
+    }
+    if (selectedInList.length < listedIds.length) {
+      return `${selectedInList.length} Stallingen`;
+    }
+    return `Alle stallingen`;
   };
 
   const handleClickOutside = (event: MouseEvent) => {

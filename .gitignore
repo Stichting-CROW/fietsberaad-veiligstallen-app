@@ -125,3 +125,4 @@ logs/*
 !/docs/deploy/
 !/docs/deploy/**
 .tmp/
+/reference/
