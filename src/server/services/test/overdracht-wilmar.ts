@@ -259,6 +259,9 @@ async function loadOpwaardeerproducten(): Promise<OverdrachtCountRow[]> {
 }
 
 async function loadStallingstegoed(): Promise<OverdrachtSaldoRow[]> {
+  // Same figures as vw_stallingstegoedenexploitant. That view references
+  // paidToSiteID inside a grouped select, which MySQL rejects under
+  // ONLY_FULL_GROUP_BY (error 1055) on the local acc_docker database.
   const rows = await selectOnly<RawRow[]>(Prisma.sql`
     SELECT
       perAccount.siteID AS dataOwnerId,
@@ -271,12 +274,41 @@ async function loadStallingstegoed(): Promise<OverdrachtSaldoRow[]> {
       SUM(CASE WHEN perAccount.saldo > 0 THEN perAccount.saldo ELSE 0 END) AS surplusSum
     FROM (
       SELECT
-        v.siteID AS siteID,
-        v.accountID AS accountID,
-        SUM(v.stallingstegoed) AS saldo
-      FROM vw_stallingstegoedenexploitant v
-      GROUP BY v.siteID, v.accountID
-      HAVING SUM(v.stallingstegoed) <> 0
+        byAccount.siteID AS siteID,
+        byAccount.accountID AS accountID,
+        SUM(byAccount.stallingstegoed) AS saldo
+      FROM (
+        SELECT
+          tx.siteID AS siteID,
+          tx.accountID AS accountID,
+          tx.lopend + COALESCE(hist.saldo, 0) AS stallingstegoed
+        FROM (
+          SELECT
+            ft.accountID AS accountID,
+            ft.siteID AS siteID,
+            COALESCE(ft.paidToSiteID, ft.paidBySiteID, ft.sourceSiteID) AS exploitantID,
+            COALESCE(SUM(ft.amount), 0) AS lopend
+          FROM financialtransactions ft
+          WHERE COALESCE(ft.paidToSiteID, ft.paidBySiteID, ft.sourceSiteID) <> '1'
+            AND ft.status = 'ok'
+          GROUP BY
+            ft.accountID,
+            ft.siteID,
+            COALESCE(ft.paidToSiteID, ft.paidBySiteID, ft.sourceSiteID)
+        ) tx
+        LEFT JOIN (
+          SELECT
+            h.accountID AS accountID,
+            h.exploitantID AS exploitantID,
+            COALESCE(SUM(h.saldo), 0) AS saldo
+          FROM historischesaldos h
+          GROUP BY h.accountID, h.exploitantID
+        ) hist
+          ON hist.accountID = tx.accountID
+          AND hist.exploitantID = tx.exploitantID
+      ) byAccount
+      GROUP BY byAccount.siteID, byAccount.accountID
+      HAVING SUM(byAccount.stallingstegoed) <> 0
     ) perAccount
     LEFT JOIN contacts c ON c.ID = perAccount.siteID
     GROUP BY perAccount.siteID, c.CompanyName

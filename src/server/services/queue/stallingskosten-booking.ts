@@ -9,6 +9,7 @@ import { randomUUID } from "crypto";
 import { updateRowsById } from "./batch-sql";
 import { paymentMovements } from "./managed-visit-merge";
 import { instantToDbDateTime } from "../fms/api-datetime";
+import { refreshAccountSaldos } from "../saldo/stallingstegoed";
 
 const FEE_CODES = ["Stallingstransactie", "Afwaardering in stalling"] as const;
 const PAYMENT_CODES = ["betaling in stalling", "restitutie in stalling", "afwaardering in stalling"] as const;
@@ -89,6 +90,11 @@ function mutationDescription(description: string, mutation: boolean): string {
   return `Mutatie op bestaande stallingstransactie: ${description}`.slice(0, 255);
 }
 
+/** ColdFusion exploitant, or the council when the stalling has no exploitant. */
+export function ledgerPartyId(exploitantId: string | null | undefined, siteId: string): string {
+  return exploitantId ?? siteId;
+}
+
 /** addSaldoObject description and code for a payment made at the stalling. `delta` is the signed saldo change. */
 export function paymentCopy(
   paymentTypeID: number,
@@ -163,7 +169,7 @@ function passKey(siteID: string, passID: string, pastype: string): string {
 
 /**
  * After the visit row is saved: book the fee and payment differences, set the pass's current cost,
- * and set accounts.saldo to the same total as vw_stallingstegoeden (financial rows plus historischesaldos).
+ * and recalculate accounts.saldo the ColdFusion way (see saldo/stallingstegoed.ts).
  */
 export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit[]): Promise<void> {
   if (visits.length === 0) return;
@@ -288,7 +294,7 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
       city: stalling.Plaats,
       councilName: stalling.contacts_fietsenstallingen_SiteIDTocontacts?.CompanyName ?? null,
     });
-    const party = stalling.ExploitantID ?? visit.siteID;
+    const party = ledgerPartyId(stalling.ExploitantID, visit.siteID);
     const bookedFee = bookedFeeOf.get(visit.transactionID) ?? 0;
     const bookedPayment = bookedPaymentOf.get(visit.transactionID) ?? 0;
     const mutation = bookedFee !== 0 || bookedPayment !== 0;
@@ -380,30 +386,5 @@ export async function bookManagedVisitFees(db: PrismaDb, visits: ManagedFeeVisit
   }
   if (touchedAccounts.size === 0) return;
 
-  const accountIDs = [...touchedAccounts];
-  const saldos = await db.$queryRaw<Array<{ accountID: string; stallingstegoed: unknown }>>(
-    Prisma.sql`
-      SELECT a.ID AS accountID,
-        COALESCE((
-          SELECT SUM(ft.amount)
-          FROM financialtransactions ft
-          WHERE ft.accountID = a.ID
-            AND ft.code <> 'overboeking'
-            AND ft.status = 'ok'
-        ), 0)
-        + COALESCE((
-          SELECT SUM(h.saldo) FROM historischesaldos h WHERE h.accountID = a.ID
-        ), 0) AS stallingstegoed
-      FROM accounts a
-      WHERE a.ID IN (${Prisma.join(accountIDs)})
-    `
-  );
-  const saldoOf = new Map(saldos.map((row) => [row.accountID, Number(row.stallingstegoed)]));
-  await updateRowsById(
-    db,
-    "accounts",
-    "ID",
-    accountIDs.map((id) => ({ id, set: { saldo: saldoOf.get(id) ?? 0 } })),
-    { dateLastSaldoUpdate: new Date() }
-  );
+  await refreshAccountSaldos(db, [...touchedAccounts]);
 }
