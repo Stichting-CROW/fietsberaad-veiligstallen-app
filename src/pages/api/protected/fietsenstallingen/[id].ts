@@ -438,6 +438,9 @@ export default async function handle(
           }
         }
         
+        const editorModified = session.user?.name || session.user?.email || 'unknown';
+        const dateModified = new Date();
+
         // If user has beperkt rights, filter out restricted fields
         let updateData: any = {};
         
@@ -456,8 +459,8 @@ export default async function handle(
             Capacity: parsed.Capacity ?? undefined,
             Openingstijden: parsed.Openingstijden ?? undefined,
             Status: parsed.Status ?? undefined,
-            EditorModified: parsed.EditorModified ?? undefined,
-            DateModified: parsed.DateModified ? new Date(parsed.DateModified) : undefined,
+            EditorModified: editorModified,
+            DateModified: dateModified,
             Ip: parsed.Ip ?? undefined,
             Coordinaten: parsed.Coordinaten ?? undefined,
             Type: parsed.Type ?? undefined,
@@ -530,8 +533,8 @@ export default async function handle(
             Dicht_za: parsed.Dicht_za !== undefined ? (parsed.Dicht_za === null ? null : new Date(parsed.Dicht_za)) : undefined,
             Open_zo: parsed.Open_zo !== undefined ? (parsed.Open_zo === null ? null : new Date(parsed.Open_zo)) : undefined,
             Dicht_zo: parsed.Dicht_zo !== undefined ? (parsed.Dicht_zo === null ? null : new Date(parsed.Dicht_zo)) : undefined,
-            EditorModified: parsed.EditorModified ?? undefined,
-            DateModified: parsed.DateModified ? new Date(parsed.DateModified) : undefined,
+            EditorModified: editorModified,
+            DateModified: dateModified,
           };
         }
 
