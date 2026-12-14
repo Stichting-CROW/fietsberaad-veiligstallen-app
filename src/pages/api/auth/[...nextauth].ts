@@ -23,6 +23,7 @@ import {
 import { VSUserRoleValuesNew } from "~/types/users";
 import { createSecurityProfile } from "~/utils/server/securitycontext";
 import { getOrganisationTypeByID } from "~/utils/server/database-tools";
+import { authCookies, useSecureAuthCookies } from "~/server/auth-cookies";
 
 const providers: Provider[] = [];
 
@@ -124,8 +125,12 @@ providers.push(
   }),
 );
 
+const useSecureCookies = useSecureAuthCookies();
+
 export const authOptions: NextAuthOptions = {
   providers,
+  useSecureCookies,
+  cookies: authCookies(useSecureCookies),
   // adapter: PrismaAdapter(prisma),
   // https://next-auth.js.org/configuration/callbacks
   callbacks: {
