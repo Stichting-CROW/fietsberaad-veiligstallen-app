@@ -2,6 +2,10 @@
  * Managed transaction upsert — bypasses motorblok In/Uit matching.
  * Maps payload 1:1 to transacties; upsert key = (FietsenstallingID, ExternalTransactionID).
  * FietsenstallingID is the short StallingsID, matching ColdFusion.
+ *
+ * A checkout with an unknown external id first looks for one open visit without an external id
+ * (stalling + pass + check-in second). Those visits were started on the old API before the
+ * operator moved to v4. See matchOpenVisit.
  */
 
 import type { PrismaClient } from "@prisma/client";
@@ -124,6 +128,98 @@ export function validateManagedTransaction(managed: ManagedTransactionInput): vo
   }
 }
 
+function hasPostedCheckout(managed: ManagedTransactionInput): boolean {
+  return managed.checkoutdate != null && String(managed.checkoutdate).trim() !== "";
+}
+
+/** An open visit that has no external id yet, as stored before the operator moved to v4. */
+export type OpenVisitWithoutExternalId = ExistingManagedRow & {
+  ID: number;
+  Date_checkin: Date;
+};
+
+export type OpenVisitKey = {
+  stallingsID: string;
+  /** Posted idcode, trimmed. Compared character for character, case included. */
+  passID: string;
+  /** Posted checkindate as stored (Amsterdam wall clock, whole seconds). */
+  checkin: Date;
+};
+
+export type OpenVisitMatch =
+  | { kind: "none" }
+  | { kind: "one"; visit: OpenVisitWithoutExternalId }
+  | { kind: "several"; count: number };
+
+/**
+ * Find the open visit a v4 checkout with an unknown external id belongs to.
+ * No time window: the check-in must be the same second. `claimed` holds visits that an earlier
+ * message in the same batch already took.
+ */
+export function matchOpenVisit(
+  candidates: OpenVisitWithoutExternalId[],
+  key: OpenVisitKey,
+  claimed: ReadonlySet<number> = new Set()
+): OpenVisitMatch {
+  const matches = candidates.filter(
+    (visit) =>
+      !claimed.has(visit.ID) &&
+      visit.FietsenstallingID === key.stallingsID &&
+      (visit.ExternalTransactionID ?? "").trim() === "" &&
+      visit.Date_checkout == null &&
+      visit.PasID === key.passID &&
+      visit.Date_checkin.getTime() === key.checkin.getTime()
+  );
+  if (matches.length === 0) return { kind: "none" };
+  if (matches.length === 1) return { kind: "one", visit: matches[0]! };
+  return { kind: "several", count: matches.length };
+}
+
+function severalOpenVisitsError(key: OpenVisitKey, count: number): Error {
+  const checkin = key.checkin.toISOString().slice(0, 19).replace("T", " ");
+  return new Error(
+    `${count} open transacties zonder externaltransactionid voor pas ${key.passID} in stalling ${key.stallingsID} met check-in ${checkin}`
+  );
+}
+
+/** Key for a message that may close an old visit: unknown external id and a checkout. */
+function openVisitKeyOf(stallingsID: string, managed: ManagedTransactionInput): OpenVisitKey | null {
+  if (!hasPostedCheckout(managed)) return null;
+  const passID = (managed.idcode ?? "").trim();
+  if (!passID) return null;
+  return { stallingsID, passID, checkin: storedOf(managed.checkindate) };
+}
+
+async function findOpenVisitsWithoutExternalId(
+  tx: Prisma,
+  keys: OpenVisitKey[]
+): Promise<OpenVisitWithoutExternalId[]> {
+  if (keys.length === 0) return [];
+  return tx.transacties.findMany({
+    where: {
+      PasID: { in: [...new Set(keys.map((key) => key.passID))] },
+      FietsenstallingID: { in: [...new Set(keys.map((key) => key.stallingsID))] },
+      Date_checkin: { in: keys.map((key) => key.checkin) },
+      Date_checkout: null,
+      OR: [{ ExternalTransactionID: null }, { ExternalTransactionID: "" }],
+    },
+    select: { ID: true, Date_checkin: true, ...EXISTING_MANAGED_SELECT },
+  });
+}
+
+/** Write the v4 id onto an old open visit. False when another process took it first. */
+async function claimOpenVisit(tx: Prisma, visitID: number, externalTransactionID: string): Promise<boolean> {
+  const result = await tx.transacties.updateMany({
+    where: {
+      ID: visitID,
+      Date_checkout: null,
+      OR: [{ ExternalTransactionID: null }, { ExternalTransactionID: "" }],
+    },
+    data: { ExternalTransactionID: externalTransactionID },
+  });
+  return result.count === 1;
+}
+
 /** Fill stallingsduur / stallingskosten when a client sends checkout without them. */
 export function applyManagedCheckoutDefaults(managed: ManagedTransactionInput): ManagedTransactionInput {
   const next = { ...managed };
@@ -171,20 +267,35 @@ export async function putManagedTransaction(
     }
   }
 
+  const externalTransactionID = input.managed.externaltransactionid.trim();
   const existingRow = await tx.transacties.findFirst({
     where: {
       FietsenstallingID: stallingsID,
-      ExternalTransactionID: input.managed.externaltransactionid.trim(),
+      ExternalTransactionID: externalTransactionID,
     },
     select: { ID: true, ...EXISTING_MANAGED_SELECT },
   });
+
+  let openVisit: OpenVisitWithoutExternalId | null = null;
+  const openVisitKey = existingRow ? null : openVisitKeyOf(stallingsID, input.managed);
+  if (openVisitKey) {
+    const match = matchOpenVisit(await findOpenVisitsWithoutExternalId(tx, [openVisitKey]), openVisitKey);
+    if (match.kind === "several") throw severalOpenVisitsError(openVisitKey, match.count);
+    if (match.kind === "one") openVisit = match.visit;
+  }
+
   const places = new Set<string>();
   if (input.managed.placeid != null) places.add(`${input.managed.placeid}:${section.sectieId}`);
-  const plan = await planManagedWrite(input, places, existingRow);
+  let plan = await planManagedWrite(input, places, existingRow ?? openVisit);
 
-  const saved = existingRow
+  let target: { ID: number } | null = existingRow;
+  if (!target && openVisit) {
+    if (await claimOpenVisit(tx, openVisit.ID, externalTransactionID)) target = openVisit;
+    else plan = await planManagedWrite(input, places, null);
+  }
+  const saved = target
     ? await tx.transacties.update({
-        where: { ID: existingRow.ID },
+        where: { ID: target.ID },
         data: plan.rowData,
       })
     : await tx.transacties.create({ data: plan.rowData });
@@ -213,7 +324,7 @@ export async function putManagedTransaction(
     ]);
   }
 
-  return { transactionID: saved.ID, created: !existingRow };
+  return { transactionID: saved.ID, created: !target };
 }
 
 function feeVisitFromRow(
@@ -389,6 +500,8 @@ type VisitMoney = {
 
 type PlannedManaged = {
   queueID: number;
+  /** Old open visit (no external id) that this visit's external id is written onto. */
+  openVisitID: number | null;
   rowData: ManagedRowData;
   hasCheckout: boolean;
   money: VisitMoney;
@@ -417,7 +530,7 @@ async function planManagedWrite(
   places: Set<string>,
   existing: ExistingManaged | null,
   stored: ExistingManaged | null = existing
-): Promise<Omit<PlannedManaged, "queueID">> {
+): Promise<Omit<PlannedManaged, "queueID" | "openVisitID">> {
   const managed = applyManagedCheckoutDefaults(input.managed);
   validateManagedTransaction(managed);
 
@@ -557,22 +670,39 @@ async function planManagedWrite(
 /**
  * Plan a batch in queue order. A post sees the visit as the earlier posts in this batch left it,
  * so a later post without checkoutdate does not reopen a visit closed earlier in the same batch.
+ * An external id that is neither stored nor seen earlier in the batch, posted with a checkout,
+ * takes over one matching visit from `openVisits` (see matchOpenVisit).
  */
 export async function planManagedBatch(
   items: { queueID: number; input: PutManagedTransactionInput }[],
   places: Set<string>,
-  existingRows: ExistingManagedRow[]
+  existingRows: ExistingManagedRow[],
+  openVisits: OpenVisitWithoutExternalId[] = []
 ): Promise<{ planned: PlannedManaged[]; failed: { queueID: number; error: string }[] }> {
   const storedByKey = new Map<string, ExistingManaged>(
     existingRows.map((row) => [`${row.FietsenstallingID}\0${row.ExternalTransactionID ?? ""}`, row])
   );
   const currentByKey = new Map<string, ExistingManaged>(storedByKey);
+  const openVisitByKey = new Map<string, number>();
+  const claimed = new Set<number>();
   const planned: PlannedManaged[] = [];
   const failed: { queueID: number; error: string }[] = [];
   for (const item of items) {
     try {
       const bikepark = await getBikeparkByExternalID(item.input.bikeparkID, item.input.bikeparks);
-      const key = `${bikepark?.StallingsID ?? ""}\0${item.input.managed.externaltransactionid.trim()}`;
+      const stallingsID = bikepark?.StallingsID ?? "";
+      const key = `${stallingsID}\0${item.input.managed.externaltransactionid.trim()}`;
+      if (!currentByKey.has(key) && stallingsID) {
+        const openVisitKey = openVisitKeyOf(stallingsID, item.input.managed);
+        const match = openVisitKey ? matchOpenVisit(openVisits, openVisitKey, claimed) : { kind: "none" as const };
+        if (match.kind === "several" && openVisitKey) throw severalOpenVisitsError(openVisitKey, match.count);
+        if (match.kind === "one") {
+          claimed.add(match.visit.ID);
+          openVisitByKey.set(key, match.visit.ID);
+          storedByKey.set(key, match.visit);
+          currentByKey.set(key, match.visit);
+        }
+      }
       const plan = await planManagedWrite(
         item.input,
         places,
@@ -580,7 +710,7 @@ export async function planManagedBatch(
         storedByKey.get(key) ?? null
       );
       currentByKey.set(managedWriteKey(plan.rowData), existingFromRow(plan.rowData));
-      planned.push({ queueID: item.queueID, ...plan });
+      planned.push({ queueID: item.queueID, openVisitID: openVisitByKey.get(key) ?? null, ...plan });
     } catch (e) {
       failed.push({ queueID: item.queueID, error: e instanceof Error ? e.message : String(e) });
     }
@@ -644,7 +774,23 @@ export async function putManagedTransactionsBatch(
         where: { ExternalTransactionID: { in: externalIds } },
         select: EXISTING_MANAGED_SELECT,
       });
-  const plannedBatch = await planManagedBatch(items, places, existingRows);
+  const storedKeys = new Set(
+    existingRows.map((row) => `${row.FietsenstallingID}\0${row.ExternalTransactionID ?? ""}`)
+  );
+  const openVisitKeys: OpenVisitKey[] = [];
+  for (const item of items) {
+    const stallingsID = (await getBikeparkByExternalID(item.input.bikeparkID, item.input.bikeparks))?.StallingsID;
+    if (!stallingsID) continue;
+    if (storedKeys.has(`${stallingsID}\0${item.input.managed.externaltransactionid.trim()}`)) continue;
+    try {
+      const key = openVisitKeyOf(stallingsID, item.input.managed);
+      if (key) openVisitKeys.push(key);
+    } catch {
+      // An invalid checkindate fails this item during planning.
+    }
+  }
+  const openVisits = await findOpenVisitsWithoutExternalId(tx, openVisitKeys);
+  const plannedBatch = await planManagedBatch(items, places, existingRows, openVisits);
   const planned = plannedBatch.planned;
   failed.push(...plannedBatch.failed);
 
@@ -680,8 +826,21 @@ export async function putManagedTransactionsBatch(
     byVisit.set(managedWriteKey(item.rowData), item);
     okIds.add(item.queueID);
   }
-  const visits = [...byVisit.values()];
   const ok = [...okIds];
+
+  // The upsert then lands on the old visit through (FietsenstallingID, ExternalTransactionID).
+  // When another process took that visit first, plan this visit again as a new one.
+  for (const [visitKey, item] of byVisit) {
+    if (item.openVisitID == null) continue;
+    if (await claimOpenVisit(tx, item.openVisitID, item.rowData.ExternalTransactionID)) continue;
+    const replanned = await planManagedWrite(
+      items.find((candidate) => candidate.queueID === item.queueID)!.input,
+      places,
+      null
+    );
+    byVisit.set(visitKey, { ...item, ...replanned, openVisitID: null });
+  }
+  const visits = [...byVisit.values()];
 
   await upsertTransactiesBatch(tx, visits.map((item) => item.rowData));
   const savedIds: { ID: number; FietsenstallingID: string; ExternalTransactionID: string | null }[] = visits.length === 0

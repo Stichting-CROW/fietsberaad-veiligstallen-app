@@ -143,11 +143,18 @@ const TestIndexPage: React.FC = () => {
             FMS API documentatie v2 + v3 (Swagger)
           </Button>
           <Button
-            onClick={() => handleNavigate('/docs/api/v4')}
+            onClick={() => handleNavigate('/docs/api')}
             className="py-6 px-8 text-center w-full"
             style={{ backgroundColor: '#3B82F6' }}
           >
-            FMS API v4 documentatie (Swagger)
+            API v4 overzicht
+          </Button>
+          <Button
+            onClick={() => handleNavigate('/docs/api/fms')}
+            className="py-6 px-8 text-center w-full"
+            style={{ backgroundColor: '#3B82F6' }}
+          >
+            Open data en FMS (Swagger)
           </Button>
           <Button
             onClick={() => handleNavigate('/docs/api/reporting/v4')}

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  FiActivity,
   FiBarChart2,
   FiDownload,
   FiFileText,
@@ -248,6 +249,14 @@ const LeftMenuGemeente: React.FC<LeftMenuGemeenteProps> = ({
               activecomponent={activecomponent}
               onSelect={onSelect}
               icon={FiDownload}
+            />
+            <LeftMenuItem
+              component={VSMenuTopic.Stallingstatus}
+              title={'Stallingstatus'}
+              compact={true}
+              activecomponent={activecomponent}
+              onSelect={onSelect}
+              icon={FiActivity}
             />
           </>
         )}

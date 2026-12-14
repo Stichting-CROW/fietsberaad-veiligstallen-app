@@ -22,6 +22,7 @@
 
 import { prisma } from "~/server/db";
 import { passTopAccountId } from "~/server/services/queue/account-service";
+import { instantToDbDateTime } from "./api-datetime";
 import { getBikes } from "./fms-read-service";
 import {
   addBikeToWachtrij,
@@ -35,6 +36,8 @@ export const SYNTHETIC_PREFIX = "WTEST_";
 
 /** Queue processor success marker (processor.ts PROCESSED.SUCCESS). */
 const PROCESSED_SUCCESS = 1;
+/** Queue processor error marker (processor.ts PROCESSED.ERROR). */
+const PROCESSED_ERROR = 2;
 
 export type WriteTestContext = {
   /** testgemeente fietsenstalling StallingsID used as the FMS bikeparkID. */
@@ -472,6 +475,76 @@ function expectRegisteredBike(barcode: (ctx: WriteTestContext) => string): Asser
 
 function minutesAfter(ctx: WriteTestContext, minutes: number): Date {
   return new Date(ctx.baseTime.getTime() + minutes * 60 * 1000);
+}
+
+/** An open visit as the old API left it: no external id and no checkout. */
+async function seedOpenVisitWithoutExternalId(
+  ctx: WriteTestContext,
+  passSuffix: string,
+  checkin: Date
+): Promise<void> {
+  await prisma.transacties.create({
+    data: {
+      FietsenstallingID: ctx.bikeparkID,
+      SectieID: ctx.sectionID,
+      PasID: ctx.pass(passSuffix),
+      Pastype: 0,
+      Date_checkin: instantToDbDateTime(checkin),
+      Type_checkin: "user",
+      dateModified: new Date(),
+    },
+  });
+}
+
+/** The old open visit is the only visit for this pass, closed and carrying the v4 id. */
+function expectOpenVisitTakenOver(passSuffix: string): Assertion {
+  return async (ctx) => {
+    const rows = await prisma.transacties.findMany({
+      where: { PasID: ctx.pass(passSuffix) },
+      select: { ExternalTransactionID: true, Date_checkout: true },
+    });
+    const row = rows[0];
+    const externalId = managedExtId(ctx, passSuffix);
+    return {
+      label: `Oud open bezoek voor ${passSuffix} overgenomen`,
+      ok: rows.length === 1 && row?.ExternalTransactionID === externalId && row.Date_checkout != null,
+      expected: `1 transactie, id ${externalId}, afgesloten`,
+      actual:
+        rows.length === 0
+          ? "geen transactie"
+          : `${rows.length} transactie(s), id ${row?.ExternalTransactionID ?? "leeg"}, ${row?.Date_checkout ? "afgesloten" : "open"}`,
+    };
+  };
+}
+
+function expectOpenCount(passSuffix: string, expected: number): Assertion {
+  return async (ctx) => {
+    const open = await prisma.transacties.count({
+      where: { PasID: ctx.pass(passSuffix), Date_checkout: null },
+    });
+    return {
+      label: `Open transacties voor ${passSuffix}`,
+      ok: open === expected,
+      expected: `${expected} open`,
+      actual: `${open} open`,
+    };
+  };
+}
+
+function expectManagedQueueError(pattern: RegExp): Assertion {
+  return async (ctx) => {
+    const rows = await prisma.new_wachtrij_managed_transacties.findMany({
+      where: { externalTransactionID: { startsWith: ctx.passPrefix } },
+      select: { processed: true, error: true },
+    });
+    const failed = rows.filter((row) => row.processed === PROCESSED_ERROR && pattern.test(row.error ?? ""));
+    return {
+      label: "new_wachtrij_managed_transacties: rij in fout",
+      ok: rows.length > 0 && failed.length === rows.length,
+      expected: `alle rijen processed=${PROCESSED_ERROR}, fout ${pattern.source}`,
+      actual: rows.map((row) => `processed=${row.processed} ${row.error ?? ""}`.trim()).join("; ") || "geen rijen",
+    };
+  };
 }
 
 async function addSyncBikes(
@@ -1016,6 +1089,74 @@ export const WRITE_SCENARIOS: WriteScenario[] = [
       expectTransactieCount("ok", 1),
       expectTypeCheckin("ok", "user"),
       expectParked("ok", true),
+    ],
+  },
+  {
+    id: "open-visit-takeover",
+    label: "Uitcheck neemt een open bezoek zonder externaltransactionid over",
+    description:
+      "Een open bezoek uit de oude API (geen externaltransactionid) wordt afgesloten door een v4-uitcheck met een nieuw id en dezelfde check-in op de seconde. Er ontstaat geen tweede transactie.",
+    writeMethods: ["queue managedtransactions"],
+    seed: async (ctx) => {
+      await seedOpenVisitWithoutExternalId(ctx, "take", minutesAfter(ctx, 0));
+    },
+    act: async (ctx) => {
+      await enqueueManaged(ctx, "take", {
+        checkindate: minutesAfter(ctx, 0).toISOString(),
+        checkoutdate: minutesAfter(ctx, 40).toISOString(),
+        checkouttype: "user",
+        stallingsduur: 40,
+        stallingskosten: 0,
+      });
+    },
+    assert: [
+      expectManagedQueueProcessed(),
+      expectOpenVisitTakenOver("take"),
+      expectArchiefCount("take", 1),
+      expectParked("take", false),
+    ],
+  },
+  {
+    id: "open-visit-several",
+    label: "Uitcheck faalt bij meerdere open bezoeken op dezelfde seconde",
+    description:
+      "Twee open bezoeken zonder externaltransactionid met dezelfde pas en check-in. De v4-uitcheck kiest er geen: de wachtrijrij gaat in fout en beide bezoeken blijven open.",
+    writeMethods: ["queue managedtransactions"],
+    seed: async (ctx) => {
+      await seedOpenVisitWithoutExternalId(ctx, "dup", minutesAfter(ctx, 0));
+      await seedOpenVisitWithoutExternalId(ctx, "dup", minutesAfter(ctx, 0));
+    },
+    act: async (ctx) => {
+      await enqueueManaged(ctx, "dup", {
+        checkindate: minutesAfter(ctx, 0).toISOString(),
+        checkoutdate: minutesAfter(ctx, 40).toISOString(),
+        checkouttype: "user",
+        stallingsduur: 40,
+        stallingskosten: 0,
+      });
+    },
+    assert: [
+      expectManagedQueueError(/open transacties zonder externaltransactionid/),
+      expectTransactieCount("dup", 2),
+      expectOpenCount("dup", 2),
+    ],
+  },
+  {
+    id: "open-visit-checkin-new",
+    label: "Check-in met nieuw id koppelt niet aan een open bezoek",
+    description:
+      "Een v4-check-in met een onbekend id en dezelfde check-in als een open bezoek uit de oude API maakt een nieuwe transactie. Alleen een uitcheck neemt een oud bezoek over.",
+    writeMethods: ["queue managedtransactions"],
+    seed: async (ctx) => {
+      await seedOpenVisitWithoutExternalId(ctx, "cin", minutesAfter(ctx, 0));
+    },
+    act: async (ctx) => {
+      await enqueueManaged(ctx, "cin", { checkindate: minutesAfter(ctx, 0).toISOString() });
+    },
+    assert: [
+      expectManagedQueueProcessed(),
+      expectTransactieCount("cin", 2),
+      expectOpenCount("cin", 2),
     ],
   },
 ];

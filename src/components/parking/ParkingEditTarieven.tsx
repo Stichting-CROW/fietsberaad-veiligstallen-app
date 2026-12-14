@@ -4,7 +4,6 @@ import SectionBlock from "~/components/SectionBlock";
 import SectionBlockEdit from "~/components/SectionBlockEdit";
 import Modal from "~/components/Modal";
 import FormSelect from "~/components/Form/FormSelect";
-import FormCheckbox from "~/components/Form/FormCheckbox";
 import { FormHelperText } from "@mui/material";
 import HorizontalDivider from "~/components/HorizontalDivider";
 import RichTextEditor from "~/components/common/RichTextEditor";
@@ -70,14 +69,19 @@ const ParkingEditTarieven = ({
     <div className="flex w-full flex-col">
       <SectionBlockEdit>
         <div className="mt-4">
-          <div><b>Berekening Stallingskosten</b></div>
-          <FormCheckbox
-            checked={currentBerekentStallingskosten}
-            onChange={(e) => setNewBerekentStallingskosten(e.target.checked)}
+          <FormSelect
+            key="i-bron-stallingskosten"
+            label="Bron stallingskosten"
+            className="mb-1 border-2 border-black"
+            style={{ width: "auto", minWidth: "200px" }}
+            value={currentBerekentStallingskosten ? "fms" : "veiligstallen"}
+            onChange={(e) => setNewBerekentStallingskosten(e.target.value === "fms")}
             disabled={!canEdit}
-          >
-            Stallingskosten worden door het FMS berekend
-          </FormCheckbox>
+            options={[
+              { value: "veiligstallen", label: "VeiligStallen (intern)" },
+              { value: "fms", label: "FMS (extern)" },
+            ]}
+          />
         </div>
         <HorizontalDivider className="my-4" />
         <div className="mt-4">

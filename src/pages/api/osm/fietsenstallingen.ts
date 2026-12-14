@@ -174,6 +174,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         },
         contacts_fietsenstallingen_SiteIDTocontacts: {
           is: {
+            ShareOpenStreetMap: true,
             ...(cbsCodeFilter !== undefined ? { Gemeentecode: cbsCodeFilter } : {}),
             contacts_datakwaliteitcontroles: {
               some: {

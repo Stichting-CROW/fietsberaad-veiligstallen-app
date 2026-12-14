@@ -2,7 +2,7 @@ import type { GetServerSideProps } from "next";
 
 export const getServerSideProps: GetServerSideProps = async () => ({
   redirect: {
-    destination: "/docs/api/v4",
+    destination: "/docs/api",
     permanent: false,
   },
 });

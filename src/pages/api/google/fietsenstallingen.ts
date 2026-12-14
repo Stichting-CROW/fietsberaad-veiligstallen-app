@@ -20,6 +20,7 @@ type GooglePoiRow = {
   CITY: string;
   STATE: string;
   ZIP: string;
+  CNTRY: string;
   PHONE: string;
   WEBSITE: string;
   MON: string;
@@ -38,12 +39,13 @@ type GooglePoiRow = {
   TARIFFS: string;
   GUARDED: string;
   OPERATOR: string;
+  SUBTYPE: string;
 };
 
 const GOOGLE_POI_HEADERS: (keyof GooglePoiRow)[] = [
-  "ID", "NAME", "TYPE", "LAT", "LON", "FULL_AD", "ST_NUM", "ST_NAME", "CITY", "STATE", "ZIP",
+  "ID", "NAME", "TYPE", "LAT", "LON", "FULL_AD", "ST_NUM", "ST_NAME", "CITY", "STATE", "ZIP", "CNTRY",
   "PHONE", "WEBSITE", "MON", "TUES", "WED", "THURS", "FRI", "SAT", "SUN", "AP_LAT", "AP_LON", "ATTR",
-  "CAPACITY_TOTAL", "CAPACITY_PER_VEHICLE_TYPE", "SERVICES", "TARIFFS", "GUARDED", "OPERATOR",
+  "CAPACITY_TOTAL", "CAPACITY_PER_VEHICLE_TYPE", "SERVICES", "TARIFFS", "GUARDED", "OPERATOR", "SUBTYPE",
 ];
 
 const escapeCsvField = (value: unknown): string => {
@@ -52,14 +54,39 @@ const escapeCsvField = (value: unknown): string => {
   return `"${str.replace(/"/g, "\"\"")}"`;
 };
 
-const formatTimeRange = (open: Date | null, close: Date | null): string => {
+/** Same conventions as `formatOpeningToday`: 00:00-23:59 is open 24 hours, 00:00-00:00 is closed (open 24 hours for NS). */
+const formatTimeRange = (open: Date | null, close: Date | null, isNS: boolean): string => {
   if (!open || !close) return "";
   const openDate = new Date(open);
   const closeDate = new Date(close);
   if (isNaN(openDate.getTime()) || isNaN(closeDate.getTime())) return "";
 
   const hhmm = (d: Date) => `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-  return `${hhmm(openDate)}-${hhmm(closeDate)}`;
+  const openStr = hhmm(openDate);
+  const closeStr = hhmm(closeDate);
+  if (openStr === "00:00" && closeStr === "23:59") return "00:00-24:00";
+  if (openStr === "00:00" && closeStr === "00:00") return isNS ? "00:00-24:00" : "Closed";
+  return `${openStr}-${closeStr}`;
+};
+
+const buildGoogleName = (title: string, city: string | null): string => {
+  const baseName = (title.split(" / ")[0] ?? title).trim();
+  const lowerName = baseName.toLowerCase();
+  const prefixed = /stalling|\bstal\b/.test(lowerName) ? baseName : `Fietsenstalling ${baseName}`;
+  const trimmedCity = (city ?? "").trim();
+  const cityName = trimmedCity.charAt(0).toUpperCase() + trimmedCity.slice(1);
+  if (!cityName || lowerName.includes(cityName.toLowerCase())) return prefixed;
+  return `${prefixed} ${cityName}`;
+};
+
+/** Google parking attributes: indoor/guarded types as garage, others as lot; free/paid only when the tariff is unambiguous. */
+const deriveGoogleParkingAttr = (stallingTypeName: string | null | undefined, tariff: string): string => {
+  const typeName = (stallingTypeName ?? "").toLowerCase();
+  const kind = typeName === "bewaakte stalling" || typeName === "geautomatiseerde stalling" ? "garage" : "lot";
+  const normalizedTariff = tariff.toLowerCase().trim();
+  if (normalizedTariff === "gratis") return `has_parking_${kind}_free`;
+  if (normalizedTariff === "betaald") return `has_parking_${kind}_paid`;
+  return `has_parking_${kind}`;
 };
 
 const normalizeGoogleType = (internalType: string | null): string => {
@@ -111,6 +138,17 @@ const deriveGuarded = (stallingTypeName: string | null | undefined): string => {
   return stallingTypeName.toLowerCase().includes("onbewaakt") ? "no" : "yes";
 };
 
+/** Public site origin for stalling links in the feed. The Next.js site is served on beta, not veiligstallen.nl. */
+const getPublicSiteOrigin = (req: NextApiRequest): string => {
+  const forwardedHost = req.headers["x-forwarded-host"];
+  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) ?? req.headers.host ?? "";
+  const normalizedHost = host.toLowerCase();
+
+  if (normalizedHost.includes("localhost")) return "http://localhost:3000";
+  if (normalizedHost.includes("azurewebsites.net")) return "https://vstfb-eu-acc-app01.azurewebsites.net";
+  return "https://beta.veiligstallen.nl";
+};
+
 export default async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" });
@@ -125,6 +163,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
   }
 
   try {
+    const baseUrl = getPublicSiteOrigin(req);
     const tariefcodes = await prisma.tariefcodes.findMany({
       select: {
         ID: true,
@@ -150,6 +189,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         },
         contacts_fietsenstallingen_SiteIDTocontacts: {
           is: {
+            ShareGoogleMaps: true,
             contacts_datakwaliteitcontroles: {
               some: {
                 createdAt: { gte: controleCutoff },
@@ -186,6 +226,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         Dicht_za: true,
         Open_zo: true,
         Dicht_zo: true,
+        EditorCreated: true,
         contacts_fietsenstallingen_SiteIDTocontacts: {
           select: {
             UrlName: true,
@@ -255,8 +296,8 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
       const municipalityUrl = parking.contacts_fietsenstallingen_SiteIDTocontacts?.UrlName;
       const titleSlug = titleToSlug(parking.Title);
       const generatedVsUrl = municipalityUrl
-        ? `https://veiligstallen.nl/${municipalityUrl}/?name=${titleSlug}&stallingid=${parking.ID}`
-        : `https://veiligstallen.nl/?name=${titleSlug}&stallingid=${parking.ID}`;
+        ? `${baseUrl}/${municipalityUrl}?name=${titleSlug}&stallingid=${parking.ID}`
+        : `${baseUrl}/?name=${titleSlug}&stallingid=${parking.ID}`;
 
       const sectionCapacity = aggregateCapacityByVehicleType(parking.fietsenstalling_secties);
       const totalCapacity = sectionCapacity.total > 0
@@ -276,9 +317,12 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         ? (tariefcodeMap.get(parking.Tariefcode)?.trim() ?? "")
         : "";
 
+      const isNS = parking.EditorCreated === "NS-connector";
+      const stallingTypeName = parking.fietsenstalling_type?.name;
+
       const row: GooglePoiRow = {
         ID: parking.ID,
-        NAME: parking.Title,
+        NAME: buildGoogleName(parking.Title, parking.Plaats),
         TYPE: normalizeGoogleType(parking.Type),
         LAT: coords.lat,
         LON: coords.lon,
@@ -288,24 +332,26 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         CITY: parking.Plaats ?? "",
         STATE: "",
         ZIP: parking.Postcode ?? "",
+        CNTRY: "NL",
         PHONE: "",
         WEBSITE: parking.Url || generatedVsUrl,
-        MON: formatTimeRange(parking.Open_ma, parking.Dicht_ma),
-        TUES: formatTimeRange(parking.Open_di, parking.Dicht_di),
-        WED: formatTimeRange(parking.Open_wo, parking.Dicht_wo),
-        THURS: formatTimeRange(parking.Open_do, parking.Dicht_do),
-        FRI: formatTimeRange(parking.Open_vr, parking.Dicht_vr),
-        SAT: formatTimeRange(parking.Open_za, parking.Dicht_za),
-        SUN: formatTimeRange(parking.Open_zo, parking.Dicht_zo),
+        MON: formatTimeRange(parking.Open_ma, parking.Dicht_ma, isNS),
+        TUES: formatTimeRange(parking.Open_di, parking.Dicht_di, isNS),
+        WED: formatTimeRange(parking.Open_wo, parking.Dicht_wo, isNS),
+        THURS: formatTimeRange(parking.Open_do, parking.Dicht_do, isNS),
+        FRI: formatTimeRange(parking.Open_vr, parking.Dicht_vr, isNS),
+        SAT: formatTimeRange(parking.Open_za, parking.Dicht_za, isNS),
+        SUN: formatTimeRange(parking.Open_zo, parking.Dicht_zo, isNS),
         AP_LAT: coords.lat,
         AP_LON: coords.lon,
-        ATTR: parking.fietsenstalling_type?.name ? `subtype=${parking.fietsenstalling_type.name}` : "",
+        ATTR: deriveGoogleParkingAttr(stallingTypeName, tariffs),
         CAPACITY_TOTAL: String(totalCapacity),
         CAPACITY_PER_VEHICLE_TYPE: sectionCapacity.byType,
         SERVICES: allServices,
         TARIFFS: tariffs,
-        GUARDED: deriveGuarded(parking.fietsenstalling_type?.name),
+        GUARDED: deriveGuarded(stallingTypeName),
         OPERATOR: parking.contacts_fietsenstallingen_ExploitantIDTocontacts?.CompanyName ?? "",
+        SUBTYPE: stallingTypeName ?? "",
       };
 
       rows.push(GOOGLE_POI_HEADERS.map((header) => escapeCsvField(row[header])).join(","));

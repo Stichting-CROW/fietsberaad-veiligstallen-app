@@ -24,7 +24,7 @@ import { parseLatLng } from "~/utils/map/coordinates";
 // Import the mapbox-gl styles so that the map is displayed correctly
 import "maplibre-gl/dist/maplibre-gl.css";
 // Import map styles
-import nine3030 from "../mapStyles/nine3030";
+import { fetchPdokStyle, pdokAttribution } from "../mapStyles/pdok";
 import { COLORMATCHFORPARKINGTYPE } from "~/utils/theme";
 
 // Import component styles, i.e. for the markers
@@ -85,37 +85,41 @@ function ParkingOnTheMap({ parking }) {
     }
 
     // otherwise, create a map instance
-    const mapboxMap = new maplibregl.Map({
-      container: node,
-      accessToken: process ? process.env.NEXT_PUBLIC_MAPBOX_TOKEN : "",
-      // style: "maplibre://styles/mapbox/streets-v11",
-      style: nine3030,
-      center: [latlng.lng, latlng.lat],
-      zoom: 16,
-      // Disable map rotation
-      dragRotate: false,
-      // Disable rotation through touch gestures
-      // touchZoomRotate: false,
-      // Disable rotation through keyboard
-      keyboard: false,
-    });
+    let mapboxMap: maplibregl.Map | undefined;
+    let cancelled = false;
+    fetchPdokStyle().then((style) => {
+      if (cancelled) return;
+      mapboxMap = new maplibregl.Map({
+        container: node,
+        style,
+        customAttribution: pdokAttribution,
+        center: [latlng.lng, latlng.lat],
+        zoom: 16,
+        // Disable map rotation
+        dragRotate: false,
+        // Disable rotation through touch gestures
+        // touchZoomRotate: false,
+        // Disable rotation through keyboard
+        keyboard: false,
+      });
 
-    mapboxMap.on("load", () => onMapLoaded(mapboxMap));
-    mapboxMap.on('styleimagemissing', (e) => {
-      mapboxMap.addImage(e.id, { width: 0, height: 0, data: new Uint8Array(0) });
-    });
-    
-    // Prevent rotation by resetting bearing to 0 on any movement
-    mapboxMap.on('move', () => {
-      if (mapboxMap.getBearing() !== 0) {
-        mapboxMap.setBearing(0);
-      }
-    });
+      mapboxMap.on("load", () => onMapLoaded(mapboxMap));
+      mapboxMap.on('styleimagemissing', (e) => {
+        mapboxMap.addImage(e.id, { width: 0, height: 0, data: new Uint8Array(0) });
+      });
 
+      // Prevent rotation by resetting bearing to 0 on any movement
+      mapboxMap.on('move', () => {
+        if (mapboxMap.getBearing() !== 0) {
+          mapboxMap.setBearing(0);
+        }
+      });
+    }).catch((error) => console.warn("PDOK style failed to load", error));
 
     // Function that executes if component unloads:
     return () => {
-      mapboxMap.remove();
+      cancelled = true;
+      mapboxMap?.remove();
     };
   }, []);
 

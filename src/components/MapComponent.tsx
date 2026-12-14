@@ -32,7 +32,7 @@ import useWindowDimensions from "~/hooks/useWindowDimensions";
 // Import the mapbox-gl styles so that the map is displayed correctly
 import "maplibre-gl/dist/maplibre-gl.css";
 // Import map styles
-import nine3030 from "../mapStyles/nine3030";
+import { fetchPdokStyle, pdokAttribution, pdokBoldFont } from "../mapStyles/pdok";
 import type { VSFietsenstallingLijst } from "~/types/fietsenstallingen";
 import { COLORMATCHFORPARKINGTYPE } from "~/utils/theme";
 import { titleToSlug } from "~/utils/slug";
@@ -206,36 +206,36 @@ function MapboxMap({
     if (stateMap) return;
 
     // otherwise, create a map instance
-    const mapboxMap = new maplibregl.Map({
-      container: node,
-      accessToken: process ? process.env.NEXT_PUBLIC_MAPBOX_TOKEN : "",
-      // style: "maplibre://styles/mapbox/streets-v11",
-      style: nine3030,
-      attributionControl: false,
-      customAttribution: [
-        '<a href="https://www.mapbox.com/about/maps" target="_blank" rel="noopener noreferrer">© Mapbox</a>',
-        '<a href="http://www.openstreetmap.org/about/" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>',
-      ],
-      center: defaultCenter ?? [5, 52],
-      zoom: defaultZoom ?? 7,
-      // Disable map rotation
-      dragRotate: false,
-      // Disable rotation through touch gestures
-      // touchZoomRotate: false,
-      // Disable rotation through keyboard
-      keyboard: false,
-    });
-    mapboxMap.addControl(new maplibregl.AttributionControl(), "bottom-left");
+    let mapboxMap: maplibregl.Map | undefined;
+    let cancelled = false;
+    fetchPdokStyle().then((style) => {
+      if (cancelled) return;
+      mapboxMap = new maplibregl.Map({
+        container: node,
+        style,
+        attributionControl: false,
+        center: defaultCenter ?? [5, 52],
+        zoom: defaultZoom ?? 7,
+        // Disable map rotation
+        dragRotate: false,
+        // Disable rotation through touch gestures
+        // touchZoomRotate: false,
+        // Disable rotation through keyboard
+        keyboard: false,
+      });
+      mapboxMap.addControl(new maplibregl.AttributionControl({ customAttribution: pdokAttribution }), "bottom-left");
 
-    mapboxMap.on('styleimagemissing', (e) => {
-      mapboxMap.addImage(e.id, { width: 0, height: 0, data: new Uint8Array(0) });
-    });
+      mapboxMap.on('styleimagemissing', (e) => {
+        mapboxMap.addImage(e.id, { width: 0, height: 0, data: new Uint8Array(0) });
+      });
 
-    mapboxMap.on("load", () => onMapLoaded(mapboxMap));
+      mapboxMap.on("load", () => onMapLoaded(mapboxMap));
+    }).catch((error) => console.warn("PDOK style failed to load", error));
 
     // Function that executes if component unloads:
     return () => {
-      mapboxMap.remove();
+      cancelled = true;
+      mapboxMap?.remove();
     };
   }, []);
 
@@ -382,7 +382,7 @@ function MapboxMap({
               ["get", "point_count_abbreviated"],
               "1"
             ],
-            "text-font": ["DIN Offc Pro Medium", "Arial Unicode MS Bold"],
+            "text-font": pdokBoldFont,
             "text-size": [
               "case",
               ["has", "point_count"],

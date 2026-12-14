@@ -1,14 +1,14 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "FMS REST API v4",
-    "description": "Fietsenstallingen Management Service REST API (V4).\n\nBasispad: `/api/fms/v4/...`.\n\n## Toegang (authenticatie)\n\nDe API gebruikt **HTTP Basic Auth**. Endpoints zonder slotje zijn openbaar;\nendpoints met een slotje vereisen geldige credentials én het juiste recht\n(`permit`) voor de betreffende stalling.\n\nEr zijn twee soorten accounts:\n\n- **Dataleverancier-/operator-credentials** (per stalling/operator) voor de\n  FMS REST API (v4). Deze worden in FMS beheerd onder *Dataleveranciers*\n  en hebben per stalling een `permit`.\n- **Gebruikersaccounts** (security_users) voor de datastandaard- en\n  rapportage-API, op basis van de rol van de gebruiker.\n  Specificatie: [Rapportage v4](/docs/api/reporting/v4).\n\n## Rechten: lezen vs. schrijven\n\nDe FMS REST endpoints hanteren `permit`-niveaus per stalling:\n\n| Permit | Betekenis |\n| --- | --- |\n| `operator` | Alle rechten (lezen én schrijven) |\n| `dataprovider.type1` | Inventarisatie (`occupation` met `bikes`), `managedtransactions` en `bikeupdates` lezen |\n| `dataprovider.type2` | `managedtransactions`, bezettingsgetal, abonnementen toevoegen/koppelen, saldo opwaarderen, fiets koppelen |\n\n- **Openbaar leesbaar** (geen auth): catalogus van gemeenten, locaties,\n  secties, plekken en abonnementsvormen, plus de algemene keuzelijsten\n  (fietstypen, betalingstypen, klanttypen, servertijd).\n- **Beschermde velden**: alleen zichtbaar met het `operator`-permit. Zonder\n  permit krijgt u een uitgeklede weergave (geen foutmelding).\n- **Gevoelige reads** (saldi, abonnementen, fietsen): vereisen het `operator`-permit.\n- **Schrijfacties** (POST/PUT/DELETE): vereisen het `operator`-permit.\n  Uitzonderingen: `managedtransactions` en `occupation` met `bikes` of\n  `managedtransactions` accepteren `operator`, `dataprovider.type1` en\n  `dataprovider.type2`. Het bezettingsgetal (`occupation`), abonnementen\n  toevoegen of koppelen, saldo opwaarderen en fiets koppelen vereisen\n  `operator` of `dataprovider.type2`. Koppelpas vereist `operator`.\n- **`bikeupdates`**: `operator` of `dataprovider.type1`.\n\n## Catalogus\n\n**Catalogus** is naslagdata: u vraagt op *wat er is*, niet om een check-in\nof andere mutatie te doen.\n\n- **Algemene catalogus** — keuzelijsten voor de hele dienst, niet gekoppeld\n  aan één stalling: `GET /v4/servertime`, `/v4/biketypes`,\n  `/v4/paymenttypes`, `/v4/clienttypes`.\n  JSON-keys zijn kleine letters (`id`, `name`, `singular`). Eén fietstype\n  ophalen: `GET /v4/biketypes` en filteren op `id` (er is geen\n  `/v4/biketypes/{id}`).\n- **Stallingscatalogus** — de boom van een gemeente en haar stallingen:\n  `GET /v4/citycodes`, locaties, secties, plekken, abonnementsvormen.\n\n## Transacties (v4)\n\nStallingstransacties worden uitsluitend via `managedtransactions` aangeleverd.\nLegacy in/out (`transactions`), `completedtransactions`, fietskluizen-writes,\n`isAllowedToUse` en koppelpas op plek-niveau geven HTTP 410.\n\n## Rapportage\n\nBezetting (datastandaard) en ruwe transacties staan op de rapportage-API.\nDie gebruikt een FMS-gebruikersaccount, niet de dataleverancier-credentials\nvan deze specificatie.\n\n- [Rapportage v4 (Swagger)](/docs/api/reporting/v4)\n- Basispad: `/api/reporting/v4/...`\n\n## Migratie vanaf v2 of v3\n\n- [V2 → V4](/test/fms-api-docs-migrate-v2)\n- [V3 → V4](/test/fms-api-docs-migrate-v3)\n",
+    "title": "Open data en FMS",
+    "description": "Open data en de FMS-endpoints staan op deze pagina. Uitleg van de drie onderdelen: [overzicht](/docs/api). Historische data voor data-analisten: [Rapportage](/docs/api/reporting/v4).\n\nBasispad: `/api/fms/v4/...`.\n\n## Open data (alleen lezen)\n\nDeze API bevat endpoints waarmee open data opgevraagd kunnen worden over de stallingen in de centrale database van VeiligStallen. Iedereen kan deze data ophalen, zonder inloggen.\n\nDe open data gaan over stallingen, zoals adres, openingstijden, capaciteit en bij een deel van de stallingen ook de actuele bezetting. Dat zijn de endpoints zonder slotje. Ze beginnen bij `/v4/citycodes/`, plus de algemene keuzelijsten (servertijd, fietstypen, betalingstypen, klanttypen).\n\nEen locationid werkt alleen samen met de citycode. Het pad is `/v4/citycodes/{citycode}/locations/{locationid}`. Alleen een locationid invullen is niet genoeg. De lijst van alle stallingen in Nederland begint bij `GET /v4/citycodes`.\n\nJSON-keys van de keuzelijsten zijn kleine letters (`id`, `name`, `singular`). Eén fietstype ophalen: `GET /v4/biketypes` en filteren op `id` (er is geen `/v4/biketypes/{id}`).\n\n## FMS (schrijven en beschermd lezen)\n\nDaarnaast bevat deze API endpoints voor bedrijven die data over in- en uitchecks, transacties en abonnementen uitwisselen met VeiligStallen. Het bedrijf moet hiervoor schrijf- en leesrechten hebben.\n\nDe API gebruikt **HTTP Basic Auth**. Endpoints met een slotje vereisen geldige credentials én het juiste recht (`permit`) voor de betreffende stalling. De credentials worden in FMS beheerd onder *Dataleveranciers*.\n\n| Permit | Betekenis |\n| --- | --- |\n| `operator` | Alle rechten (lezen én schrijven) |\n| `dataprovider.type1` | Inventarisatie (`occupation` met `bikes`), `managedtransactions` en `bikeupdates` lezen |\n| `dataprovider.type2` | `managedtransactions`, bezettingsgetal, abonnementen toevoegen/koppelen, saldo opwaarderen, fiets koppelen |\n\n- **Beschermde velden**: alleen zichtbaar met het `operator`-permit. Zonder permit krijgt u een uitgeklede weergave (geen foutmelding).\n- **Gevoelige reads** (saldi, abonnementen, fietsen): vereisen het `operator`-permit.\n- **Schrijfacties** (POST/PUT/DELETE): vereisen het `operator`-permit. Uitzonderingen: `managedtransactions` en `occupation` met `bikes` of `managedtransactions` accepteren `operator`, `dataprovider.type1` en `dataprovider.type2`. Het bezettingsgetal (`occupation`), abonnementen toevoegen of koppelen, saldo opwaarderen en fiets koppelen vereisen `operator` of `dataprovider.type2`. Koppelpas vereist `operator`.\n- **`bikeupdates`**: `operator` of `dataprovider.type1`.\n\nStallingstransacties worden uitsluitend via `managedtransactions` aangeleverd. Legacy in/out (`transactions`), `completedtransactions`, fietskluizen-writes, `isAllowedToUse` en koppelpas op plek-niveau geven HTTP 410.\n\n## Migratie vanaf v2 of v3\n\n[Migratie](/docs/api/migratie): het pad van v2 en van v3, en de specificatie van v2 en v3.\n",
     "version": "4.0.0"
   },
   "servers": [
     {
       "url": "/api/fms",
-      "description": "FMS REST API v4"
+      "description": "Open data en FMS"
     }
   ],
   "security": [
@@ -16,12 +16,22 @@
       "basicAuth": []
     }
   ],
+  "tags": [
+    {
+      "name": "Open data",
+      "description": "Iedereen kan deze data ophalen, zonder inloggen. Adres, openingstijden, capaciteit en bij een deel van de stallingen de actuele bezetting. Een locationid werkt alleen samen met de citycode.\n"
+    },
+    {
+      "name": "FMS",
+      "description": "Endpoints voor bedrijven die data over in- en uitchecks, transacties en abonnementen uitwisselen met VeiligStallen. Het bedrijf moet hiervoor schrijf- en leesrechten hebben.\n"
+    }
+  ],
   "paths": {
     "/v4/servertime": {
       "get": {
         "summary": "Server tijd (algemene catalogus)",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "responses": {
@@ -43,7 +53,7 @@
       "get": {
         "summary": "Alle fietstypen (algemene catalogus)",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "responses": {
@@ -79,7 +89,7 @@
       "get": {
         "summary": "Betalingstypen (algemene catalogus)",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "responses": {
@@ -116,7 +126,7 @@
         "summary": "Klanttypen (algemene catalogus)",
         "description": "Algemene catalogus van klanttypen (`id`, `name`) uit `klanttypen`.\nBekende ids: `1` dagstaller, `2` abonnement via VeiligStallen, `3` abonnement anders.\nBij 2 en 3 worden geen stallingskosten gerekend.\n",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "responses": {
@@ -147,9 +157,10 @@
     },
     "/v4/citycodes": {
       "get": {
-        "summary": "Lijst van citycodes (gemeenten)",
+        "summary": "Open data van alle stallingen in Nederland",
+        "description": "Lijst van gemeenten (citycodes). Iedereen kan deze data ophalen, zonder inloggen.\nEen stalling heeft een locationid én een citycode. Beide horen in het pad:\n`/v4/citycodes/{citycode}/locations/{locationid}`. Alleen een locationid invullen is niet genoeg.\n",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "responses": {
@@ -173,7 +184,7 @@
       "get": {
         "summary": "Gemeente met locaties",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -206,9 +217,10 @@
     },
     "/v4/citycodes/{citycode}/locations/{locationid}": {
       "get": {
-        "summary": "Eén locatie",
+        "summary": "Eén stalling",
+        "description": "Open data van één stalling. Vul citycode én locationid in.\nAlleen een locationid is niet genoeg.\n",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -254,7 +266,7 @@
       "get": {
         "summary": "Sectoren op locatie",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -300,7 +312,7 @@
       "get": {
         "summary": "Eén sector",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -346,7 +358,7 @@
       "get": {
         "summary": "Abonnementsvormen op locatie",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -378,7 +390,7 @@
       "post": {
         "summary": "Saldo opwaarderen",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -449,7 +461,7 @@
       "get": {
         "summary": "Saldo voor één ID-middel (operator)",
         "tags": [
-          "V4 Protected"
+          "FMS"
         ],
         "parameters": [
           {
@@ -492,7 +504,7 @@
         "summary": "Account, bezoeken en boekingen van één pas (operator, test)",
         "description": "Niet onderdeel van het gepubliceerde Wilmar-contract. Alleen op acceptatie en lokaal; productie geeft 404. Nieuwste bezoek en nieuwste boeking eerst.",
         "tags": [
-          "V4 Protected"
+          "FMS"
         ],
         "parameters": [
           {
@@ -537,7 +549,7 @@
       "get": {
         "summary": "Saldi in gemeente (operator)",
         "tags": [
-          "V4 Protected"
+          "FMS"
         ],
         "parameters": [
           {
@@ -581,7 +593,7 @@
       "get": {
         "summary": "Abonnementen op locatie (operator)",
         "tags": [
-          "V4 Protected"
+          "FMS"
         ],
         "parameters": [
           {
@@ -614,7 +626,7 @@
         "summary": "Verwijderd in v4 — abonnement verkopen",
         "description": "Abonnementen worden alleen via de website verkocht. Een gescande penning koppelen kan via POST …/subscriptions/link. Een bekend subscriptionid kan via POST …/subscriptions/{subscriptionid}.",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -634,9 +646,9 @@
     "/v4/citycodes/{citycode}/locations/{locationid}/subscriptions/link": {
       "post": {
         "summary": "Penning of tijdelijke pas koppelen aan een sleutelhanger",
-        "description": "Zelfde splitsing als v2 subscribe. barcode is de gescande penning. idcode is de sleutelhanger. Staat de barcode op een abonnement van deze stalling, dan wordt die sleutelhanger daaraan gekoppeld. Een code van alleen cijfers die een subscriptionid van deze stalling is, doet hetzelfde. Anders is de scan een tijdelijke pas en loopt koppelpas. Een code die met # begint is idtype 3, elke andere tijdelijke pas is idtype 4. idtype in de body is het type van de sleutelhanger en staat standaard op 0.",
+        "description": "Zelfde splitsing als v2 subscribe. barcode is de gescande penning. idcode is de sleutelhanger. Staat de barcode op een abonnement van deze stalling, dan wordt die sleutelhanger daaraan gekoppeld. Een code van alleen cijfers die een subscriptionid van deze stalling is, doet hetzelfde. Anders is de scan een tijdelijke pas en loopt koppelpas. Een code die met",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -699,7 +711,7 @@
       "post": {
         "summary": "Pas koppelen aan bestaand abonnement",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -764,7 +776,7 @@
       "get": {
         "summary": "Fietsmutaties sinds tijdstip",
         "tags": [
-          "V4 Protected"
+          "FMS"
         ],
         "parameters": [
           {
@@ -815,7 +827,7 @@
         "summary": "Geregistreerde fietsen (barcoderegister)",
         "description": "Geeft `{barcode, biketypeid}` voor de gemeente van de stalling.\nVereist operator Basic Auth.\n",
         "tags": [
-          "V4 Protected"
+          "FMS"
         ],
         "parameters": [
           {
@@ -857,7 +869,7 @@
       "post": {
         "summary": "Verwijderd in v4 — gebruik managedtransactions",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -878,7 +890,7 @@
       "post": {
         "summary": "Verwijderd in v4 — gebruik managedtransactions",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -902,7 +914,7 @@
       "post": {
         "summary": "Verwijderd in v4 — gebruik managedtransactions",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -926,7 +938,7 @@
       "post": {
         "summary": "Verwijderd in v4 — gebruik managedtransactions",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -954,7 +966,7 @@
         "summary": "Beheerde transactie(s) (bikepark-niveau)",
         "description": "Enkel record via `managedtransaction`, of batch via `managedtransactions` (array, max 500).\nBij dubbele `externaltransactionid` in één request wint het **laatste** item; alle items worden\neerst gevalideerd (all-or-nothing) voordat iets in de wachtrij komt.\n",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1034,7 +1046,7 @@
       "post": {
         "summary": "Tijdelijke pas koppelen aan definitieve pas (koppelpas)",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1106,7 +1118,7 @@
         "summary": "Koppelpas op sectorpad (alias van de locatie-variant)",
         "description": "Zelfde werking, permit (`operator`) en body als\n`POST …/locations/{locationid}/idcodes/{idtype}/{idcode}`. `sectionid` wordt niet gebruikt;\ndit pad bestaat voor compatibiliteit met v3 (`koppelpas_section`).\nNieuwe koppelingen bij voorkeur via de locatie-variant.\n",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1180,7 +1192,7 @@
       "post": {
         "summary": "Fiets koppelen aan pas",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1249,7 +1261,7 @@
         "summary": "Beheerde transactie(s) (sector)",
         "description": "Zelfde contract als bikepark-niveau `managedtransactions`. Default `sectionid` = sector uit URL;\nper item overschrijfbaar via `sectionid` / `sectionid_checkin` in het payload.\n",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1333,7 +1345,7 @@
         "summary": "Sectorcontrole vastleggen en/of bezetting doorgeven",
         "description": "data.bikes wordt opgeslagen als controlemoment en maakt geen transacties. Afwijkingen gaan mee in data.managedtransactions (maximaal 2500). data.occupation wordt opgeslagen met de inlognaam als bron en zet het schermgetal. Het antwoord bevat opentransactionids: de externaltransactionid's van bezoeken die in deze sectie nog open staan, inclusief berichten die al in de wachtrij staan en nog niet verwerkt zijn. VeiligStallen sluit die bezoeken niet. Minstens één van data.bikes en data.occupation is verplicht, anders 400. Het vereiste permit hangt af van de velden: data.bikes en data.managedtransactions vragen operator, dataprovider.type1 of dataprovider.type2; data.occupation vraagt operator of dataprovider.type2.\n",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1387,7 +1399,7 @@
       "get": {
         "summary": "Eén plek",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -1423,7 +1435,7 @@
       "put": {
         "summary": "Verwijderd in v4 — fietskluizen (updatePlace / updateLocker)",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1448,7 +1460,7 @@
       "post": {
         "summary": "Verwijderd in v4 — fietskluizen (updatePost)",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1475,7 +1487,7 @@
       "post": {
         "summary": "Verwijderd in v4 — fietskluizen (logs)",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1502,7 +1514,7 @@
       "post": {
         "summary": "Verwijderd in v4 — fietskluizen (actions)",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1529,7 +1541,7 @@
       "post": {
         "summary": "Verwijderd in v4 — abonnement op kluisplek",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1556,7 +1568,7 @@
       "get": {
         "summary": "Locaties in gemeente",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -1591,7 +1603,7 @@
         "summary": "Locaties in gemeente als CSV-regels",
         "description": "Geeft per locatie één regel met de enkelvoudige veldwaarden (depth=1),\ngescheiden door \";\". Object- en array-velden worden overgeslagen.\n",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -1634,7 +1646,7 @@
       "get": {
         "summary": "Plekken in sector",
         "tags": [
-          "V4"
+          "Open data"
         ],
         "security": [],
         "parameters": [
@@ -1669,7 +1681,7 @@
       "get": {
         "summary": "Verwijderd in v4 — isAllowedToUse",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1705,7 +1717,7 @@
       "post": {
         "summary": "Verwijderd in v4 — koppelpas op kluisplek",
         "tags": [
-          "V4 Write"
+          "FMS"
         ],
         "parameters": [
           {
@@ -1785,6 +1797,7 @@
         "name": "citycode",
         "in": "path",
         "required": true,
+        "description": "Gemeentecode, bijvoorbeeld `9933`. Verplicht samen met locationid.\nEen stalling vraag je op als `/v4/citycodes/{citycode}/locations/{locationid}`.\n",
         "schema": {
           "type": "string"
         }
@@ -1793,6 +1806,7 @@
         "name": "locationid",
         "in": "path",
         "required": true,
+        "description": "Id van de stalling, bijvoorbeeld `9933_001`. Alleen geldig samen met citycode in het pad.\nAlleen een locationid invullen is niet genoeg.\n",
         "schema": {
           "type": "string"
         }
@@ -1985,7 +1999,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Alleen bij POST …/occupation. Externe id's van bezoeken die in deze sectie nog open staan. Een checkout in de wachtrij haalt het id eraf. Een later bericht zonder checkout zet een gesloten bezoek niet terug."
+            "description": "Alleen bij POST …/occupation. Externe id's van bezoeken die in deze sectie nog open staan. Een checkout in de wachtrij haalt het id eraf. Een later bericht zonder checkout zet een gesloten bezoek niet terug.\n"
           }
         }
       },

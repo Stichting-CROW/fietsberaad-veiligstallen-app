@@ -31,7 +31,7 @@ const SPECS = [
   {
     json: "src/lib/openapi/fms-api-v4.json",
     slug: "fms-api-v4",
-    swaggerUrl: "/docs/api/v4",
+    swaggerUrl: "/docs/api/fms",
   },
   {
     json: "src/lib/openapi/reporting-api-v4.json",
@@ -193,7 +193,7 @@ function renderIndex(written) {
     "",
     `Gegenereerd op ${generatedAtLocal} uit de OpenAPI-specs in \`src/lib/openapi/\`.`,
     "",
-    "Interactieve Swagger-UI: `/docs/api/v4`.",
+    "Interactieve Swagger-UI: `/docs/api/fms`. Overzicht: `/docs/api`.",
     "",
     "| Document | Markdown | PDF | Swagger |",
     "| --- | --- | --- | --- |",
