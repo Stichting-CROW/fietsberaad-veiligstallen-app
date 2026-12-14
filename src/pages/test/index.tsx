@@ -150,7 +150,7 @@ const TestIndexPage: React.FC = () => {
             API v4 overzicht
           </Button>
           <Button
-            onClick={() => handleNavigate('/docs/api/v4')}
+            onClick={() => handleNavigate('/docs/api/fms')}
             className="py-6 px-8 text-center w-full"
             style={{ backgroundColor: '#3B82F6' }}
           >

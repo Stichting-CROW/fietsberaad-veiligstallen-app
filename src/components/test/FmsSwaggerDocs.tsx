@@ -8,7 +8,7 @@ import { searchOpenApi, type OpenApiDocument } from "./openapi-search";
 const SwaggerUI = dynamic(() => import("swagger-ui-react"), { ssr: false });
 
 const ACTIVE_BY_SPEC: Record<string, string> = {
-  "/api/openapi/fms-api-v4": "/docs/api/v4",
+  "/api/openapi/fms-api-v4": "/docs/api/fms",
   "/api/openapi/reporting-api-v4": "/docs/api/reporting/v4",
   "/api/openapi/fms-api-migrate-v2": "/docs/api/migratie",
   "/api/openapi/fms-api-migrate-v3": "/docs/api/migratie",

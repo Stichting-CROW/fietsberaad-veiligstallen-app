@@ -11,7 +11,7 @@ Auth voor beide API's: HTTP Basic. De accounts zijn niet uitwisselbaar.
 | --- | --- | --- |
 | Gebruikersnaam | `api-test` | `api-test@testgemeente.text` |
 | Wachtwoord | `skm*A&oc871*` | `Yavc1Gwo8dzW` |
-| Swagger | [FMS API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/v4) | [Reporting API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/reporting/v4) |
+| Swagger | [FMS API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/fms) | [Reporting API v4](https://vstfb-eu-acc-app01.azurewebsites.net/docs/api/reporting/v4) |
 
 | | |
 | --- | --- |

@@ -43,7 +43,7 @@ const ApiDocsOverviewPage: React.FC = () => {
           locationid invullen is niet genoeg.
         </p>
         <p className="mt-3">
-          <a href="/docs/api/v4" className="text-blue-700 hover:underline">
+          <a href="/docs/api/fms" className="text-blue-700 hover:underline">
             Open data en FMS
           </a>
           . Basispad: <code>/api/fms/v4/...</code>.
@@ -61,7 +61,7 @@ const ApiDocsOverviewPage: React.FC = () => {
           schrijfacties.
         </p>
         <p className="mt-3">
-          <a href="/docs/api/v4" className="text-blue-700 hover:underline">
+          <a href="/docs/api/fms" className="text-blue-700 hover:underline">
             Open data en FMS
           </a>
           . Basispad: <code>/api/fms/v4/...</code>.
