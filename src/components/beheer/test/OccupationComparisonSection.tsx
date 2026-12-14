@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
 import { diff } from "deep-object-diff";
+import { FiPlay } from "react-icons/fi";
+import { Button } from "~/components/common/Button";
 
 /**
  * Occupation (bezettingsdata) reporting API comparison: old ColdFusion
@@ -503,14 +505,9 @@ export const OccupationComparisonSection: React.FC<OccupationComparisonSectionPr
             <option value="staticSectionId">staticSectionId</option>
           </select>
         </div>
-        <button
-          type="button"
-          onClick={() => void compareAll()}
-          disabled={loadingAll}
-          className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
-        >
+        <Button icon={FiPlay} onClick={() => void compareAll()} disabled={loadingAll}>
           {loadingAll ? "Bezig..." : "Vergelijk alles"}
-        </button>
+        </Button>
       </div>
       <p className="text-xs text-gray-500 mb-4">
         De datum-, pagina- en sorteervelden gelden alleen voor{" "}
@@ -563,31 +560,28 @@ export const OccupationComparisonSection: React.FC<OccupationComparisonSectionPr
                     <td className="p-2">{row.oldDurationSeconds ?? "—"}</td>
                     <td className="p-2">{row.newDurationSeconds ?? "—"}</td>
                     <td className="p-2 whitespace-nowrap">
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
                         onClick={() => void compareEndpoint(endpoint)}
                         disabled={row.status === "loading" || loadingAll}
-                        className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 mr-2"
+                        className="mr-2"
                       >
                         Vergelijk
-                      </button>
+                      </Button>
                       {row.status !== "idle" && row.status !== "loading" && (
                         <>
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             onClick={() => setExpanded((e) => ({ ...e, [endpoint.id]: !isExpanded }))}
-                            className="px-3 py-1 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 mr-2"
+                            className="mr-2"
                           >
                             {isExpanded ? "Verberg" : "Details"}
-                          </button>
+                          </Button>
                           {row.status === "diff" && (
-                            <button
-                              type="button"
-                              onClick={() => copyDiffInstruction(endpoint, row)}
-                              className="px-3 py-1 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
-                            >
+                            <Button variant="secondary" size="sm" onClick={() => copyDiffInstruction(endpoint, row)}>
                               Kopieer diff
-                            </button>
+                            </Button>
                           )}
                         </>
                       )}

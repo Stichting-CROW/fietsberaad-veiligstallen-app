@@ -1,0 +1,14 @@
+---
+description: Feature and fix pull requests always target the acceptance branch
+alwaysApply: true
+---
+
+# Pull requests target acceptance
+
+Feature and fix work is a pull request into `acceptance`.
+
+- Branch from `acceptance`.
+- Open the pull request with base `acceptance` (`gh pr create --base acceptance`).
+- A pull request into `main` is only the production release, and its head branch is `acceptance`.
+
+`.github/workflows/pr-base-acceptance.yml` checks that the base branch is `acceptance`, or `main` when the head branch is `acceptance`.

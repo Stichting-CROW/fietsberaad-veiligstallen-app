@@ -11,6 +11,11 @@ import { VSSecurityTopic, VSCRUDRight } from '~/types/securityprofile';
 import { getSecurityRights, allowNone } from '~/utils/client/security-profile-tools';
 import { userHasRight } from '~/types/utils';
 import { ConfirmPopover } from '~/components/ConfirmPopover';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { Button } from '~/components/common/Button';
+import { PageHeader } from '~/components/common/PageHeader';
+import { FiArchive, FiArrowLeft, FiEdit2, FiPlus, FiRotateCcw, FiTrash2 } from 'react-icons/fi';
+import { notifyError } from '~/utils/client/notifications';
 
 type DataproviderComponentProps = { 
 };
@@ -70,7 +75,7 @@ const DataproviderComponent: React.FC<DataproviderComponentProps> = (props) => {
       reloadDataproviders();
     } catch (error) {
       console.error('Error archiving dataprovider:', error);
-      alert('Er is een fout opgetreden bij het archiveren van de dataleverancier.');
+      notifyError('Er is een fout opgetreden bij het archiveren van de dataleverancier.');
     }
   };
 
@@ -90,7 +95,7 @@ const DataproviderComponent: React.FC<DataproviderComponentProps> = (props) => {
       reloadDataproviders();
     } catch (error) {
       console.error('Error unarchiving dataprovider:', error);
-      alert('Er is een fout opgetreden bij het herstellen van de dataleverancier.');
+      notifyError('Er is een fout opgetreden bij het herstellen van de dataleverancier.');
     }
   };
 
@@ -119,7 +124,7 @@ const DataproviderComponent: React.FC<DataproviderComponentProps> = (props) => {
       setCurrentContactID(undefined);
     } catch (error) {
       console.error('Error deleting dataprovider:', error);
-      alert('Er is een fout opgetreden bij het verwijderen van de dataleverancier.');
+      notifyError('Er is een fout opgetreden bij het verwijderen van de dataleverancier.');
     } finally {
       setDeleteAnchorEl(null);
       setContactToDelete(null);
@@ -172,38 +177,38 @@ const DataproviderComponent: React.FC<DataproviderComponentProps> = (props) => {
 
     return (
       <div>
-        <div className="flex justify-between items-center mb-4">
-          <div className="flex items-center gap-4 flex-1">
-            <h1 className="text-2xl font-bold">
-              {archiveFilter === "Actief" ? "Dataleveranciers" : "Gearchiveerde dataleveranciers"}
-            </h1>
-            {dataproviders.length > 20 && (
-              <input
-                type="text"
-                placeholder="Filter op naam..."
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                className="px-3 py-1 border rounded-md flex-1 max-w-md"
-              />
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {hasFietsberaadSuperadmin && (
-              <button
-                onClick={() => setArchiveFilter(archiveFilter === "Actief" ? "Verwijderd" : "Actief")}
-                className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded"
-              >
-                {archiveFilter === "Actief" ? "Gearchiveerde dataleveranciers" : "Terug"}
-              </button>
-            )}
-            { rights.create && archiveFilter === "Actief" && <button 
-              onClick={() => handleEditContact('new')}
-              className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
-            >
-              Nieuwe Dataleverancier
-            </button> }
-          </div>
-        </div>
+        <PageHeader
+          title={archiveFilter === "Actief" ? "Dataleveranciers" : "Gearchiveerde dataleveranciers"}
+          actions={
+            <>
+              {dataproviders.length > 20 && (
+                <input
+                  type="text"
+                  placeholder="Filter op naam..."
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  className="px-3 py-1 border rounded-md max-w-md"
+                />
+              )}
+              {hasFietsberaadSuperadmin && (
+                archiveFilter === "Actief" ? (
+                  <Button variant="secondary" icon={FiArchive} onClick={() => setArchiveFilter("Verwijderd")}>
+                    Gearchiveerde dataleveranciers
+                  </Button>
+                ) : (
+                  <Button variant="secondary" icon={FiArrowLeft} onClick={() => setArchiveFilter("Actief")}>
+                    Terug naar dataleveranciers
+                  </Button>
+                )
+              )}
+              {rights.create && archiveFilter === "Actief" && (
+                <Button icon={FiPlus} onClick={() => handleEditContact('new')}>
+                  Nieuwe dataleverancier
+                </Button>
+              )}
+            </>
+          }
+        />
 
         <SearchFilter
           id="dataproviderName"
@@ -223,7 +228,8 @@ const DataproviderComponent: React.FC<DataproviderComponentProps> = (props) => {
               accessor: 'UrlName'
             },
             {
-              header: '',
+              header: 'Acties',
+              className: 'w-px',
               accessor: (contact) => {
                 const isArchived = contact.Status === "0";
                 const showArchive = !isArchived && hasFietsberaadSuperadmin;
@@ -232,45 +238,20 @@ const DataproviderComponent: React.FC<DataproviderComponentProps> = (props) => {
                 const showEdit = archiveFilter === "Actief";
 
                 return (
-                  <>
+                  <IconButtonGroup>
                     {showEdit && (
-                      <button 
-                        onClick={() => handleEditContact(contact.ID)} 
-                        className="text-yellow-500 mx-1 disabled:opacity-40" 
-                        disabled={!rights.update}
-                        title="Bewerken"
-                      >
-                        ✏️
-                      </button>
+                      <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEditContact(contact.ID)} disabled={!rights.update} />
                     )}
                     {showArchive && (
-                      <button 
-                        onClick={() => handleArchiveContact(contact.ID)} 
-                        className="text-blue-500 mx-1 disabled:opacity-40"
-                        title="Archiveren"
-                      >
-                        📦
-                      </button>
+                      <IconButton icon={FiArchive} label="Archiveren" onClick={() => handleArchiveContact(contact.ID)} />
                     )}
                     {showUnarchive && (
-                      <button 
-                        onClick={() => handleUnarchiveContact(contact.ID)} 
-                        className="text-green-500 mx-1 disabled:opacity-40"
-                        title="Herstellen"
-                      >
-                        ↪️
-                      </button>
+                      <IconButton icon={FiRotateCcw} label="Herstellen" onClick={() => handleUnarchiveContact(contact.ID)} />
                     )}
                     {showDelete && (
-                      <button 
-                        onClick={(e) => handleDeleteClick(e, contact.ID)} 
-                        className="text-red-500 mx-1 disabled:opacity-40"
-                        title="Verwijderen"
-                      >
-                        🗑️
-                      </button>
+                      <IconButton icon={FiTrash2} label="Verwijderen" variant="danger" onClick={(e) => handleDeleteClick(e, contact.ID)} />
                     )}
-                  </>
+                  </IconButtonGroup>
                 );
               }
             }

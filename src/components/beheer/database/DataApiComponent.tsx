@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { FiTrash2 } from "react-icons/fi";
+import { Button } from "~/components/common/Button";
 
 type FmsTablesStatus = {
   tablesExist: boolean;
@@ -73,24 +75,23 @@ const DataApiComponent: React.FC = () => {
           <p className="font-semibold text-amber-800 mb-2">Voer deze SQL handmatig uit in een MySQL-client:</p>
           <pre className="p-3 bg-white border rounded text-sm overflow-x-auto mb-2">{manualSql}</pre>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
+              variant="secondary"
               onClick={() => {
                 void navigator.clipboard.writeText(manualSql ?? "");
               }}
-              className="p-2 rounded-md bg-amber-500 hover:bg-amber-600 text-white"
             >
               Kopieer naar klembord
-            </button>
-            <button
+            </Button>
+            <Button
               onClick={() => {
                 setManualSql(null);
                 setError(undefined);
                 void fetchFmsStatus();
               }}
-              className="p-2 rounded-md bg-green-600 hover:bg-green-700 text-white"
             >
               Klaar
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -130,23 +131,23 @@ const DataApiComponent: React.FC = () => {
           )}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button
+          <Button
             onClick={() => handleFmsAction("create-tables")}
             disabled={loading || fmsStatus?.tablesExist}
-            className="p-2 rounded-md bg-blue-500 hover:bg-blue-700 disabled:bg-gray-400 text-white"
           >
             Maak input queues
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="danger"
+            icon={FiTrash2}
             onClick={() => handleFmsAction("drop")}
             disabled={
               loading ||
               !(fmsStatus?.leftoverOutputTablesExist || fmsStatus?.leftoverTriggersExist)
             }
-            className="p-2 rounded-md bg-red-500 hover:bg-red-700 disabled:bg-gray-400 text-white"
           >
             Verwijder legacy output / triggers
-          </button>
+          </Button>
         </div>
       </div>
 

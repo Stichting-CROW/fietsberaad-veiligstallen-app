@@ -1,9 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-import CollapsibleContent from './CollapsibleContent';
+import React, { useEffect } from 'react';
 import type { VSContactGemeenteInLijst } from "~/types/contacts";
 import type { VSUserWithRolesNew } from "~/types/users";
 import { useDispatch, useSelector } from 'react-redux';
 import { SearchFilter } from '~/components/common/SearchFilter';
+import { FilterBar, FilterField, filterControlClassName } from '~/components/common/FilterBar';
 import { AVAILABLE_MODULES } from '~/types/modules';
 import { useModulesContacts } from '~/hooks/useModulesContacts';
 
@@ -45,13 +45,8 @@ const GemeenteFilter: React.FC<GemeenteFilterProps> = ({
 }) => {
   const dispatch = useDispatch();
   const filters = useSelector(selectGemeenteFilters);
-  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const allModulesContacts = useModulesContacts();
-
-  // console.log(`*** GemeenteFilter - filters: ${JSON.stringify(filters)}`);
-  // console.log(`*** GemeenteFilter - gemeenten:`, gemeenten);
-  // console.log(`*** GemeenteFilter - users:`, users);
 
   // Initialize filters if they don't exist
   useEffect(() => {
@@ -60,22 +55,12 @@ const GemeenteFilter: React.FC<GemeenteFilterProps> = ({
     }
   }, [dispatch, filters]);
 
-  useEffect(() => {
-    // Focus the input field when the component mounts
-    if (nameInputRef.current) {
-      nameInputRef.current.focus();
-    }
-  }, []);
-
   const handleNameFilterChange = (value: string) => {
     dispatch(setNameFilter(value));
   };
 
   const handleResetFilters = () => {
     dispatch(resetFilters());
-    if (nameInputRef.current) {
-      nameInputRef.current.focus();
-    }
   };
 
   const getModulesForGemeente = (gemeenteId: string) => {
@@ -162,141 +147,127 @@ const GemeenteFilter: React.FC<GemeenteFilterProps> = ({
     onFilterChange
   ]);
 
-  return (
-    <div className="space-y-4">
+  // Compared against the values resetFilters() restores
+  const activeAdvancedCount = [
+    showWebsiteFilter && (filters?.statusWebsiteFilter || "all") !== "all",
+    showStallingenFilter && (filters?.showGemeentenWithoutStallingen || "no") !== "no",
+    showUsersFilter && (filters?.showGemeentenWithoutUsers || "no") !== "no",
+    showExploitantenFilter && (filters?.showGemeentenWithoutExploitanten || "yes") !== "yes",
+    showModulesFilter && (filters?.selectedModuleFilter || "all") !== "all",
+  ].filter(Boolean).length;
 
-      <div className="flex flex-col">
-        <SearchFilter
-          id="gemeenteName"
-          label="Data-eigenaar:"
-          value={filters?.nameFilter || ""}
-          onChange={handleNameFilterChange}
-        />
-      </div>
+  const hasAdvancedFilters = showStallingenFilter || showUsersFilter || showExploitantenFilter || showModulesFilter || showWebsiteFilter;
 
-      {(showStallingenFilter || showUsersFilter || showExploitantenFilter || showModulesFilter || showWebsiteFilter) && (
-        <CollapsibleContent 
-          buttonText="Extra filter opties"
-          isOpen={
-            // !!filters?.nameFilter ||
-            filters?.showGemeentenWithoutStallingen !== "yes" ||
-            filters?.showGemeentenWithoutUsers !== "yes" ||
-            filters?.showGemeentenWithoutExploitanten !== "yes" ||
-            filters?.selectedModuleFilter !== "all" ||
-            (showWebsiteFilter && filters?.statusWebsiteFilter !== "all")
-          }
-        >
-          <div className="p-4 space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="text-lg font-semibold">Extra filters</h2>
-              <button 
-                onClick={handleResetFilters}
-                className="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600 text-sm"
-              >
-                Reset Filters
-              </button>
-            </div>
-
-            {showWebsiteFilter && (
-              <div className="flex items-center">
-                <label htmlFor="statusWebsiteFilter" className="w-80 text-sm font-medium text-gray-700">Heeft eigen info website:</label>
-                <select
-                  id="statusWebsiteFilter"
-                  name="statusWebsiteFilter"
-                  value={filters?.statusWebsiteFilter || "all"}
-                  onChange={(e) => dispatch(setStatusWebsiteFilter(e.target.value as "all" | "yes" | "no"))}
-                  className="ml-2 p-2 border border-gray-300 rounded-md"
-                >
-                  <option value="all">Alle</option>
-                  <option value="yes">Ja</option>
-                  <option value="no">Nee</option>
-                </select>
-              </div>
-            )}
-
-            {showStallingenFilter && (
-              <div className="flex items-center">
-                <label htmlFor="showGemeentenWithoutStallingen" className="w-80 text-sm font-medium text-gray-700">Toon data-eigenaren zonder stallingen:</label>
-                <select 
-                  id="showGemeentenWithoutStallingen" 
-                  name="showGemeentenWithoutStallingen" 
-                  value={filters?.showGemeentenWithoutStallingen || "no"}
-                  onChange={(e) => dispatch(setShowGemeentenWithoutStallingen(e.target.value as "yes"|"no"|"only"))}
-                  className="ml-2 p-2 border border-gray-300 rounded-md"
-                >
-                  <option value="yes">Ja</option>
-                  <option value="no">Nee</option>
-                  <option value="only">Alleen Zonder</option>
-                </select>
-              </div>
-            )}
-
-            {showUsersFilter && (
-              <div className="flex items-center">
-                <label htmlFor="showGemeentenWithoutUsers" className="w-80 text-sm font-medium text-gray-700">Toon data-eigenaren zonder gebruikers:</label>
-                <select 
-                  id="showGemeentenWithoutUsers" 
-                  name="showGemeentenWithoutUsers" 
-                  value={filters?.showGemeentenWithoutUsers || "no"}
-                  onChange={(e) => dispatch(setShowGemeentenWithoutUsers(e.target.value as "yes"|"no"|"only"))}
-                  className="ml-2 p-2 border border-gray-300 rounded-md"
-                >
-                  <option value="yes">Ja</option>
-                  <option value="no">Nee</option>
-                  <option value="only">Alleen Zonder</option>
-                </select>
-              </div>
-            )}
-
-            {showExploitantenFilter && (
-              <div className="flex items-center">
-                <label htmlFor="showGemeentenWithoutExploitanten" className="w-80 text-sm font-medium text-gray-700">Toon data-eigenaren zonder exploitanten:</label>
-                <select 
-                  id="showGemeentenWithoutExploitanten" 
-                  name="showGemeentenWithoutExploitanten" 
-                  value={filters?.showGemeentenWithoutExploitanten || "yes"}
-                  onChange={(e) => dispatch(setShowGemeentenWithoutExploitanten(e.target.value as "yes"|"no"|"only"))}
-                  className="ml-2 p-2 border border-gray-300 rounded-md"
-                >
-                  <option value="yes">Ja</option>
-                  <option value="no">Nee</option>
-                  <option value="only">Alleen Zonder</option>
-                </select>
-              </div>
-            )}
-
-            {showModulesFilter && (
-              <div className="flex items-center">
-                <label htmlFor="selectedModuleFilter" className="w-80 text-sm font-medium text-gray-700">Module filter: Data-eigenaar heeft </label>
-                <select 
-                  id="selectedModuleFilter" 
-                  name="selectedModuleFilter" 
-                  value={filters?.selectedModuleFilter || "all"}
-                  onChange={(e) => dispatch(setSelectedModuleFilter(e.target.value))}
-                  className="ml-2 p-2 border border-gray-300 rounded-md"
-                >
-                  <option value="all">Alle modules</option>
-                  <option value="none">Geen modules</option>
-                  {/* Wel options */}
-                  {AVAILABLE_MODULES.map((module) => (
-                    <option key={`wel_${module.ID}`} value={`wel_${module.ID}`}>
-                      {module.Name}
-                    </option>
-                  ))}
-                  {/* Geen options */}
-                  {AVAILABLE_MODULES.map((module) => (
-                    <option key={`geen_${module.ID}`} value={`geen_${module.ID}`}>
-                      Geen {module.Name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        </CollapsibleContent>
+  const advanced = hasAdvancedFilters ? (
+    <>
+      {showWebsiteFilter && (
+        <FilterField label="Heeft eigen info website" htmlFor="statusWebsiteFilter">
+          <select
+            id="statusWebsiteFilter"
+            value={filters?.statusWebsiteFilter || "all"}
+            onChange={(e) => dispatch(setStatusWebsiteFilter(e.target.value as "all" | "yes" | "no"))}
+            className={filterControlClassName}
+          >
+            <option value="all">Alle</option>
+            <option value="yes">Ja</option>
+            <option value="no">Nee</option>
+          </select>
+        </FilterField>
       )}
-    </div>
+
+      {showStallingenFilter && (
+        <FilterField label="Zonder stallingen" htmlFor="showGemeentenWithoutStallingen">
+          <select 
+            id="showGemeentenWithoutStallingen" 
+            value={filters?.showGemeentenWithoutStallingen || "no"}
+            onChange={(e) => dispatch(setShowGemeentenWithoutStallingen(e.target.value as "yes"|"no"|"only"))}
+            className={filterControlClassName}
+          >
+            <option value="yes">Tonen</option>
+            <option value="no">Verbergen</option>
+            <option value="only">Alleen deze tonen</option>
+          </select>
+        </FilterField>
+      )}
+
+      {showUsersFilter && (
+        <FilterField label="Zonder gebruikers" htmlFor="showGemeentenWithoutUsers">
+          <select 
+            id="showGemeentenWithoutUsers" 
+            value={filters?.showGemeentenWithoutUsers || "no"}
+            onChange={(e) => dispatch(setShowGemeentenWithoutUsers(e.target.value as "yes"|"no"|"only"))}
+            className={filterControlClassName}
+          >
+            <option value="yes">Tonen</option>
+            <option value="no">Verbergen</option>
+            <option value="only">Alleen deze tonen</option>
+          </select>
+        </FilterField>
+      )}
+
+      {showExploitantenFilter && (
+        <FilterField label="Zonder exploitanten" htmlFor="showGemeentenWithoutExploitanten">
+          <select 
+            id="showGemeentenWithoutExploitanten" 
+            value={filters?.showGemeentenWithoutExploitanten || "yes"}
+            onChange={(e) => dispatch(setShowGemeentenWithoutExploitanten(e.target.value as "yes"|"no"|"only"))}
+            className={filterControlClassName}
+          >
+            <option value="yes">Tonen</option>
+            <option value="no">Verbergen</option>
+            <option value="only">Alleen deze tonen</option>
+          </select>
+        </FilterField>
+      )}
+
+      {showModulesFilter && (
+        <FilterField label="Module" htmlFor="selectedModuleFilter" className="w-64">
+          <select 
+            id="selectedModuleFilter" 
+            value={filters?.selectedModuleFilter || "all"}
+            onChange={(e) => dispatch(setSelectedModuleFilter(e.target.value))}
+            className={filterControlClassName}
+          >
+            <option value="all">Alle modules</option>
+            <option value="none">Geen modules</option>
+            <optgroup label="Heeft module">
+              {AVAILABLE_MODULES.map((module) => (
+                <option key={`wel_${module.ID}`} value={`wel_${module.ID}`}>
+                  {module.Name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Heeft module niet">
+              {AVAILABLE_MODULES.map((module) => (
+                <option key={`geen_${module.ID}`} value={`geen_${module.ID}`}>
+                  Geen {module.Name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </FilterField>
+      )}
+    </>
+  ) : undefined;
+
+  return (
+    <FilterBar
+      advanced={advanced}
+      activeAdvancedCount={activeAdvancedCount}
+      onReset={handleResetFilters}
+      canReset={!!filters?.nameFilter || activeAdvancedCount > 0}
+    >
+      <SearchFilter
+        id="gemeenteName"
+        label="Zoeken"
+        placeholder="Naam of organisatie met toegang"
+        value={filters?.nameFilter || ""}
+        onChange={handleNameFilterChange}
+        className="w-80"
+        inputClassName={filterControlClassName}
+      />
+    </FilterBar>
   );
 };
 
-export default GemeenteFilter; 
+export default GemeenteFilter;

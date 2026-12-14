@@ -4,6 +4,10 @@ import type { BarcodereeksType } from "~/types/barcodereeksen";
 import { Table } from "~/components/common/Table";
 import { BarcodereeksModal, type BarcodereeksModalMode } from "./BarcodereeksModal";
 import { LoadingSpinner } from "~/components/beheer/common/LoadingSpinner";
+import { Button } from "~/components/common/Button";
+import { IconButton, IconButtonGroup } from "~/components/common/IconButton";
+import { PageHeader } from "~/components/common/PageHeader";
+import { FiEdit2, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 
 function formatDatum(iso: string | null): string {
   if (!iso) return "";
@@ -264,30 +268,25 @@ export const BarcodereeksenComponent: React.FC<BarcodereeksenComponentProps> = (
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-black mb-4">Uitgifte {typeLabel}</h1>
+      <PageHeader
+        title={`Uitgifte ${typeLabel}`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={openUitgifteModal} disabled={!canUitgifte}>
+              Uitgifte vanuit bestaande voorraad{selectedRow ? ` ${selectedRow.label ?? "—"}` : ""}
+            </Button>
+            <Button icon={FiPlus} onClick={openNewModal}>
+              Nieuwe reeks
+            </Button>
+          </>
+        }
+      />
 
       {error && (
         <div className="mt-2 p-2 bg-red-100 border border-red-400 text-red-700 rounded">
           {error}
         </div>
       )}
-
-      {/* Nieuwe reeks block */}
-      <div className="mb-6 flex flex-nowrap items-center gap-2">
-          <button
-            onClick={openNewModal}
-            className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded"
-          >
-            Nieuwe reeks
-          </button>
-          <button
-            onClick={openUitgifteModal}
-            disabled={!canUitgifte}
-            className="bg-gray-500 hover:bg-gray-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold py-2 px-4 rounded"
-          >
-            Uitgifte vanuit bestaande voorraad{selectedRow ? ` ${selectedRow.label ?? "—"}` : ""}
-          </button>
-      </div>
 
       <div className="mb-4 flex items-center gap-2">
         <label htmlFor="filter-label" className="text-sm font-medium">Filter</label>
@@ -300,14 +299,7 @@ export const BarcodereeksenComponent: React.FC<BarcodereeksenComponentProps> = (
           className="border border-gray-300 rounded px-2 py-1 text-sm w-48"
         />
         {filterLabel && (
-          <button
-            type="button"
-            onClick={() => setFilterLabel("")}
-            aria-label="Filter wissen"
-            className="text-gray-500 hover:text-gray-700 text-lg leading-none"
-          >
-            ×
-          </button>
+          <IconButton icon={FiX} label="Filter wissen" onClick={() => setFilterLabel("")} />
         )}
       </div>
 
@@ -387,21 +379,21 @@ export const BarcodereeksenComponent: React.FC<BarcodereeksenComponentProps> = (
             { header: "Totaal", accessor: (row) => row.totaal },
             {
               header: "Acties",
+              className: "w-px",
               accessor: (row) => (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
+                <IconButtonGroup>
+                  <IconButton
+                    icon={FiEdit2}
+                    label="Bewerken"
                     onClick={(e) => {
                       e.stopPropagation();
                       openEditModal(row);
                     }}
-                    className="text-yellow-600 hover:text-yellow-800"
-                    title="Bewerken"
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <IconButton
+                    icon={FiTrash2}
+                    variant="danger"
+                    label={hasChildren(row) ? "Verwijderen niet mogelijk: reeks heeft subreeksen" : "Verwijderen"}
                     disabled={hasChildren(row)}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -421,12 +413,8 @@ export const BarcodereeksenComponent: React.FC<BarcodereeksenComponentProps> = (
                           });
                       }
                     }}
-                    className={hasChildren(row) ? "text-gray-300 cursor-not-allowed" : "text-red-600 hover:text-red-800"}
-                    title={hasChildren(row) ? "Verwijderen niet mogelijk: reeks heeft subreeksen" : "Verwijderen"}
-                  >
-                    🗑️
-                  </button>
-                </div>
+                  />
+                </IconButtonGroup>
               ),
             },
           ]}

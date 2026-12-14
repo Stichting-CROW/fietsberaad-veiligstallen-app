@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import TipTapEditor from "~/components/common/TipTapEditor";
 import { notifyError, notifySuccess } from "~/utils/client/notifications";
+import { Button } from "~/components/common/Button";
 
 const TEMPLATE_KEY = "mail-reminder-aan-contactpersonen";
 
@@ -69,13 +70,9 @@ const Mailsjabloon: React.FC = () => {
           placeholder="Schrijf het mailsjabloon..."
         />
         <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={saveTemplate}
-            className="px-4 py-2 border border-transparent rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
-          >
+          <Button onClick={saveTemplate}>
             Opslaan
-          </button>
+          </Button>
         </div>
       </div>
     </div>

@@ -4,6 +4,8 @@ import { useGemeentenInLijst } from '~/hooks/useGemeenten';
 import { useExploitanten } from '~/hooks/useExploitanten';
 import Chart from '~/components/beheer/reports/Chart';
 import TransactionFilters from '~/components/beheer/reports/TransactionFilters';
+import { Button } from '~/components/common/Button';
+import { FiDownload } from 'react-icons/fi';
 
 interface RawTransactionData {
   locationid: string;
@@ -1002,24 +1004,20 @@ const OpenTransactiesOverzichtComponent: React.FC = () => {
       <div className="mt-6">
         <h2 className="text-xl font-semibold mb-4">Transactie Detail Overzicht</h2>
         <div className="mb-4 flex gap-2">
-          <button
+          <Button
             onClick={handleFetchData}
             disabled={loading || !selectedLocationID || aggregationProgress !== null}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
           >
             {aggregationProgress !== null 
               ? `Aggregeren (${aggregationProgress.toFixed(0)}%)` 
               : loading 
                 ? 'Laden...' 
                 : 'Go'}
-          </button>
+          </Button>
           {transactionData.length > 0 && (
-            <button
-              onClick={handleDownloadCSV}
-              className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
-            >
+            <Button variant="secondary" icon={FiDownload} onClick={handleDownloadCSV}>
               Download CSV
-            </button>
+            </Button>
           )}
         </div>
 

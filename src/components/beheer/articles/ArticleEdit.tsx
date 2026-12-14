@@ -4,6 +4,9 @@ import { type VSArticle } from '~/types/articles';
 import RichTextEditor from '~/components/common/RichTextEditor';
 import FormInput from '~/components/Form/FormInput';
 import PlainTextEditor from '~/components/common/PlainTextEditor';
+import { Button } from '~/components/common/Button';
+import { IconButton } from '~/components/common/IconButton';
+import { FiX } from 'react-icons/fi';
 
 type ArticleEditProps = {
   id: string;
@@ -172,12 +175,7 @@ const ArticleEdit: React.FC<ArticleEditProps> = ({ id, onClose }) => {
         <h2 className="text-2xl font-bold">
           {id === 'new' ? 'Nieuwe pagina' : 'Bewerk pagina'}
         </h2>
-        <button
-          onClick={() => onClose(true)}
-          className="text-gray-500 hover:text-gray-700"
-        >
-          ✕
-        </button>
+        <IconButton icon={FiX} label="Sluiten" onClick={() => onClose(true)} />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -271,20 +269,12 @@ const ArticleEdit: React.FC<ArticleEditProps> = ({ id, onClose }) => {
         }
 
         <div className="flex justify-end space-x-4 pt-4">
-          <button
-            type="button"
-            onClick={() => onClose(true)}
-            className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-          >
+          <Button variant="secondary" onClick={() => onClose(true)}>
             Annuleren
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving || !canSave}
-            className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" disabled={isSaving || !canSave}>
             {isSaving ? 'Pagina opslaan...' : 'Pagina opslaan'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

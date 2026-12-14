@@ -11,6 +11,7 @@ import {
   selectArticleFilters,
   type ArticleFiltersState,
 } from '~/store/articleFiltersSlice';
+import { Button } from '~/components/common/Button';
 
 interface ArticleFiltersProps {
   showReset?: boolean;
@@ -64,13 +65,9 @@ const ArticleFilters: React.FC<ArticleFiltersProps> = ({
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-xl font-bold">Filter Pagina's</h2>
         {showReset && (
-          <button
-            className="bg-red-500 text-white px-4 py-2 rounded-md hover:bg-red-600"
-            onClick={handleResetFilters}
-            type="button"
-          >
-            Reset Filters
-          </button>
+          <Button variant="secondary" onClick={handleResetFilters}>
+            Filters wissen
+          </Button>
         )}
       </div>
       <div className="mb-4">

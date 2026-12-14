@@ -11,6 +11,12 @@ import { userHasRight } from "~/types/utils";
 import { VSSecurityTopic } from "~/types/securityprofile";
 import { useSelector } from 'react-redux';
 import { selectArticleFilters } from '~/store/articleFiltersSlice';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { Button } from '~/components/common/Button';
+import { PageHeader } from '~/components/common/PageHeader';
+import { Badge } from '~/components/common/Badge';
+import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { notifyError } from '~/utils/client/notifications';
 
 const ArticlesComponent: React.FC = () => {
   const { data: session } = useSession();
@@ -126,7 +132,7 @@ const ArticlesComponent: React.FC = () => {
       document.body.removeChild(a);
     } catch (err) {
       console.error('Error exporting articles HTML:', err);
-      alert(err instanceof Error ? err.message : 'Er is een fout opgetreden bij het exporteren');
+      notifyError(err instanceof Error ? err.message : 'Er is een fout opgetreden bij het exporteren');
     } finally {
       setIsExportingArticles(false);
     }
@@ -188,28 +194,28 @@ const ArticlesComponent: React.FC = () => {
   const renderOverview = () => {
     return (
       <div>
-        <div className="flex justify-between items-center mb-4">
-          <h1 className="text-2xl font-bold">Pagina's</h1>
-          <div className="flex gap-2">
-            {canCreateNew && (
-              <button 
-                onClick={() => handleEditArticle('new')}
-                className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
-              >
-                Nieuwe pagina
-              </button>
-            )}
-            {isFietsberaadAdmin && isFietsberaadOrganization && (
-              <button 
-                onClick={handleExportArticles}
-                disabled={isExportingArticles}
-                className="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isExportingArticles ? 'Exporteren...' : 'Pagina rapport'}
-              </button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Pagina's"
+          actions={
+            <>
+              {isFietsberaadAdmin && isFietsberaadOrganization && (
+                <Button
+                  variant="secondary"
+                  icon={FiDownload}
+                  onClick={handleExportArticles}
+                  disabled={isExportingArticles}
+                >
+                  {isExportingArticles ? 'Exporteren...' : 'Pagina rapport'}
+                </Button>
+              )}
+              {canCreateNew && (
+                <Button icon={FiPlus} onClick={() => handleEditArticle('new')}>
+                  Nieuwe pagina
+                </Button>
+              )}
+            </>
+          }
+        />
 
         <ArticleFilters activeMunicipalityID={session?.user?.activeContactId || ''} />
 
@@ -231,8 +237,8 @@ const ArticlesComponent: React.FC = () => {
             {
               header: 'Inhoud',
               accessor: (article) => hasContent(article) ? 
-              <span className="text-green-500">●</span> : 
-              <span className="text-red-500">●</span>,
+              <Badge color="green">Ja</Badge> : 
+              <Badge color="red">Nee</Badge>,
               className: 'w-16 text-center'
             },
             {
@@ -243,8 +249,8 @@ const ArticlesComponent: React.FC = () => {
             {
               header: 'Standaard',
               accessor: (article) => article.System === '1' ? 
-              <span className="text-green-500">●</span> : 
-              <span className="text-red-500">●</span>,
+              <Badge color="green">Ja</Badge> : 
+              <Badge color="gray">Nee</Badge>,
               className: 'w-16 text-center'
             },
             {
@@ -253,23 +259,14 @@ const ArticlesComponent: React.FC = () => {
             },
             {
               header: 'Acties',
+              className: 'w-px',
               accessor: (article) => (
-                <div className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                  <button 
-                    onClick={() => handleEditArticle(article.ID)} 
-                    className="text-yellow-500 mx-1 disabled:opacity-40"
-                  >
-                    ✏️
-                  </button>
+                <IconButtonGroup>
+                  <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEditArticle(article.ID)} />
                   {canDelete && article.System !== '1' && (
-                    <button 
-                      onClick={() => handleDeleteArticle(article.ID)} 
-                      className="text-red-500 mx-1 disabled:opacity-40"
-                    >
-                      🗑️
-                    </button>
+                    <IconButton icon={FiTrash2} label="Verwijderen" variant="danger" onClick={() => handleDeleteArticle(article.ID)} />
                   )}
-                </div>
+                </IconButtonGroup>
               )
             }
           ]}

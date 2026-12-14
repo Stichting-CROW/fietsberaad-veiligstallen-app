@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import type { VSFietsenstallingType } from "~/types/parking";
 import type { VSContact } from "~/types/contacts";
 import type { VSParking } from "~/types/parking";
+import { Button } from '~/components/common/Button';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
 
 interface ContactFietsenstallingenProps {
   contact: VSContact | undefined;
@@ -47,24 +50,26 @@ const ContactFietsenstallingen: React.FC<ContactFietsenstallingenProps> = ({ con
     <div>
       <div className="flex justify-between my-2">
         <div className="flex">
-        <button
-              key="alle"
-              onClick={() => setSelectedType(false)}
-              className={`mx-1 py-2 px-4 rounded ${selectedType === false ? 'bg-blue-500' : 'bg-gray-300'}`}
-            >
-              Alle
-            </button>
+          <Button
+            key="alle"
+            variant={selectedType === false ? 'primary' : 'secondary'}
+            className="mx-1"
+            onClick={() => setSelectedType(false)}
+          >
+            Alle
+          </Button>
           {availableTypes?.sort((a, b) => a.sequence - b.sequence).map(type => (
-            <button
+            <Button
               key={type.id}
+              variant={selectedType === type.id ? 'primary' : 'secondary'}
+              className="mx-1"
               onClick={() => setSelectedType(type.id)}
-              className={`mx-1 py-2 px-4 rounded ${selectedType === type.id ? 'bg-blue-500' : 'bg-gray-300'}`}
             >
               {type.name}
-            </button>
+            </Button>
           ))}
         </div>
-        <button className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">Stalling Toevoegen</button>
+        <Button icon={FiPlus}>Stalling toevoegen</Button>
       </div>
       
       <div className="overflow-auto max-h-60">
@@ -82,8 +87,10 @@ const ContactFietsenstallingen: React.FC<ContactFietsenstallingenProps> = ({ con
                 <td className="border px-4 py-2">{fietsenstalling.Title}</td>
                 { selectedType === false && <td className="border px-4 py-2">{fietsenstallingtypen?.find(type => type.id === fietsenstalling.Type)?.name}</td>}
                 <td className="border px-4 py-2">
-                  <button className="text-yellow-500 mx-1 disabled:opacity-40" onClick={() => onEditStalling(fietsenstalling.ID)}>✏️</button>
-                  <button className="text-red-500 mx-1 disabled:opacity-40">🗑️</button>
+                  <IconButtonGroup>
+                    <IconButton icon={FiEdit2} label="Bewerken" onClick={() => onEditStalling(fietsenstalling.ID)} />
+                    <IconButton icon={FiTrash2} label="Verwijderen" variant="danger" />
+                  </IconButtonGroup>
                 </td>
               </tr>
             ))}

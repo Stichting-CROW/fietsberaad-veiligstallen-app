@@ -1,12 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { LoadingSpinner } from '../common/LoadingSpinner';
-import { Table } from '~/components/common/Table';
+import { Table, type Column } from '~/components/common/Table';
 import { ConfirmPopover } from '~/components/ConfirmPopover';
 import type { VSAbonnementsvormInLijst } from '~/types/abonnementsvormen';
 import AbonnementsvormEdit from './AbonnementsvormEdit';
 import { VSSecurityTopic } from '~/types/securityprofile';
 import { getRights } from '~/utils/securitycontext';
+import { Button } from '~/components/common/Button';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { PageHeader } from '~/components/common/PageHeader';
+import { Badge } from '~/components/common/Badge';
+import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { notifyError } from '~/utils/client/notifications';
 
 type AbonnementsvormenComponentProps = {};
 
@@ -87,7 +93,7 @@ const AbonnementsvormenComponent: React.FC<AbonnementsvormenComponentProps> = ()
       fetchAbonnementsvormen();
     } catch (err) {
       console.error('Error toggling status:', err);
-      alert('Er is een fout opgetreden bij het wijzigen van de status.');
+      notifyError('Er is een fout opgetreden bij het wijzigen van de status.');
     }
   };
 
@@ -124,7 +130,7 @@ const AbonnementsvormenComponent: React.FC<AbonnementsvormenComponentProps> = ()
       setCurrentID(undefined);
     } catch (err) {
       console.error('Error deleting abonnementsvorm:', err);
-      alert(err instanceof Error ? err.message : 'Er is een fout opgetreden bij het verwijderen.');
+      notifyError(err instanceof Error ? err.message : 'Er is een fout opgetreden bij het verwijderen.');
     } finally {
       setDeleteAnchorEl(null);
       setItemToDelete(null);
@@ -154,21 +160,20 @@ const AbonnementsvormenComponent: React.FC<AbonnementsvormenComponentProps> = ()
 
     return (
       <div>
-        <div className="flex justify-between items-center mb-4">
-          <h1 className="text-2xl font-bold">Abonnementsvormen</h1>
-          {canCreate && (
-            <button 
-              onClick={() => handleEdit('new')}
-              className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
-            >
-              Nieuwe abonnementsvorm
-            </button>
-          )}
-        </div>
+        <PageHeader
+          title="Abonnementsvormen"
+          actions={
+            canCreate && (
+              <Button icon={FiPlus} onClick={() => handleEdit('new')}>
+                Nieuwe abonnementsvorm
+              </Button>
+            )
+          }
+        />
 
         <Table 
           columns={(function buildColumns() {
-            const cols = [
+            const cols: Column<VSAbonnementsvormInLijst>[] = [
               {
                 header: 'Naam',
                 accessor: (item: VSAbonnementsvormInLijst) => (
@@ -194,41 +199,36 @@ const AbonnementsvormenComponent: React.FC<AbonnementsvormenComponentProps> = ()
             if (canUpdate || canDelete || canToggle) {
               cols.push({
                 header: 'Acties',
+                className: 'w-px',
                 accessor: (item: VSAbonnementsvormInLijst) => (
-                  <>
+                  <IconButtonGroup>
                     {canToggle && (
-                      <button 
-                        onClick={() => handleToggleActive(item.ID)} 
-                        className="mx-1"
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(item.ID)}
+                        className="mr-1 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         title={item.isActief ? "Deactiveren" : "Activeren"}
                       >
                         {item.isActief ? (
-                          <span className="text-green-500 text-xl">●</span>
+                          <Badge color="green">Actief</Badge>
                         ) : (
-                          <span className="text-red-500 text-xl">●</span>
+                          <Badge color="red">Inactief</Badge>
                         )}
                       </button>
                     )}
                     {canUpdate && (
-                      <button 
-                        onClick={() => handleEdit(item.ID)} 
-                        className="text-yellow-500 mx-1"
-                        title="Bewerken"
-                      >
-                        ✏️
-                      </button>
+                      <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEdit(item.ID)} />
                     )}
                     {canDelete && (
-                      <button 
-                        onClick={(e) => handleDeleteClick(e, item.ID)} 
-                        className="text-red-500 mx-1 disabled:opacity-40"
+                      <IconButton
+                        icon={FiTrash2}
+                        variant="danger"
+                        label={item.hasSubscriptions ? "Kan niet verwijderen: er zijn actieve abonnementen" : "Verwijderen"}
+                        onClick={(e) => handleDeleteClick(e, item.ID)}
                         disabled={item.hasSubscriptions}
-                        title={item.hasSubscriptions ? "Kan niet verwijderen: er zijn actieve abonnementen" : "Verwijderen"}
-                      >
-                        🗑️
-                      </button>
+                      />
                     )}
-                  </>
+                  </IconButtonGroup>
                 )
               });
             }

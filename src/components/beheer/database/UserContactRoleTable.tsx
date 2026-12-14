@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { type UserContactRoleStatus, type UserContactRoleParams, type UserContactRoleActions, type UserContactRoleResult } from "~/backend/services/database-service";
+import { Button } from "~/components/common/Button";
 
 const UserContactRoleTableComponent: React.FC = ({  }) => {
   const [loading, setLoading] = useState(false);
@@ -102,38 +103,23 @@ const UserContactRoleTableComponent: React.FC = ({  }) => {
       <div className="flex flex-row space-x-2">
         {userContactRoleStatus?.status==='available' ? (
           <>
-            <button
-              onClick={() => handleProcessTable('update')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Tabel Vullen
-            </button> 
-            <button
-              onClick={() => handleProcessTable('clear')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Tabel Leegmaken
-            </button> 
-            <button
-              onClick={() => handleProcessTable('droptable')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Verwijder Tabel
-            </button>
-            <button
-              onClick={() => handleProcessTable('checktable')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Controleer Tabel
-            </button>
+            <Button onClick={() => handleProcessTable('update')} className="w-64">
+              Tabel vullen
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessTable('clear')} className="w-64">
+              Tabel leegmaken
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessTable('droptable')} className="w-64">
+              Verwijder tabel
+            </Button>
+            <Button variant="secondary" onClick={() => handleProcessTable('checktable')} className="w-64">
+              Controleer tabel
+            </Button>
           </>
         ) : (
-          <button
-            onClick={() => handleProcessTable('createtable')}
-            className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-          >
-            Genereer Tabel
-          </button>
+          <Button onClick={() => handleProcessTable('createtable')} className="w-64">
+            Genereer tabel
+          </Button>
         )}
       </div>
     );
