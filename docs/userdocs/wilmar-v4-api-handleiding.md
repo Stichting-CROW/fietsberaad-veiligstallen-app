@@ -104,6 +104,18 @@ Een post die wel een `checkoutdate` meestuurt, blijft een gewone correctie. Wegg
 
 Een correctie met dat id moet binnen 18 maanden na de check-out binnen zijn. Daarna is de transactie opgeruimd en telt hetzelfde id als een nieuw bezoek.
 
+### Bezoeken die bij de overstap nog open staan
+
+Een bezoek dat via de oude API is ingecheckt, heeft geen `externaltransactionid`. Zo sluit je het af:
+
+- Stuur de check-out met een nieuw `externaltransactionid`, de pas als `idcode` en de oorspronkelijke `checkindate`.
+- VeiligStallen zoekt één open bezoek zonder id in dezelfde stalling, met dezelfde pas (teken voor teken) en dezelfde check-in op de seconde. Er is geen tijdvenster.
+- Eén gevonden: dat bezoek krijgt het nieuwe id en wordt afgesloten. Er ontstaat geen tweede bezoek.
+- Niets gevonden: de check-out wordt een nieuw, gesloten bezoek.
+- Meerdere gevonden: de wachtrijrij gaat in fout met „open transacties zonder externaltransactionid”. Er wordt niets gekozen.
+
+Een check-in met een nieuw id koppelt nooit aan een oud open bezoek. De eerste v4-post voor zo'n bezoek is dus de check-out.
+
 ### Voorbeelden
 
 De voorbeelden gebruiken deze shell-variabelen:
