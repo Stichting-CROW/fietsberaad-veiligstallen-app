@@ -96,7 +96,7 @@ export type StallingstatusDetail = {
   config: {
     logins: { name: string; login: string; permits: string; scope: "stalling" | "gemeente" | "eigen login" }[];
     sections: { titel: string; externalId: string; capaciteit: number | null; actief: boolean }[];
-    berekentStallingskosten: boolean;
+    bronStallingskosten: "FMS" | "VeiligStallen";
     tariefregels: number;
     bronBezettingsdata: string | null;
     openingstijdenVandaag: string;

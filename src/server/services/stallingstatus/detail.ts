@@ -627,7 +627,7 @@ export async function getStallingstatusDetail(
         capaciteit: s.capaciteit,
         actief: s.isactief,
       })),
-      berekentStallingskosten: stalling.BerekentStallingskosten,
+      bronStallingskosten: stalling.BerekentStallingskosten ? "FMS" : "VeiligStallen",
       tariefregels,
       bronBezettingsdata: stalling.BronBezettingsdata,
       openingstijdenVandaag: openingHoursToday(stalling, now),
