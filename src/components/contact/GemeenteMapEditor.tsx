@@ -2,7 +2,7 @@
 import * as React from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import nine3030 from "../../mapStyles/nine3030";
+import { fetchPdokStyle, pdokAttribution } from "../../mapStyles/pdok";
 import { createEditGeoJson } from "~/utils/map/geojson";
 import { parseLatLng, toMapCenter } from "~/utils/map/coordinates";
 
@@ -36,47 +36,53 @@ function GemeenteMapEditor({
     const ccoords = toMapCenter(coordinaten); // [lng, lat] for mapbox
 
     // Create map instance
-    const mapboxMap = new maplibregl.Map({
-      container: node,
-      accessToken: process ? process.env.NEXT_PUBLIC_MAPBOX_TOKEN : "",
-      style: nine3030,
-      center: ccoords,
-      zoom: zoom || 13,
-      dragRotate: false,
-      keyboard: false,
-    });
+    let mapboxMap: maplibregl.Map | undefined;
+    let cancelled = false;
+    fetchPdokStyle().then((style) => {
+      if (cancelled) return;
+      mapboxMap = new maplibregl.Map({
+        container: node,
+        style,
+        customAttribution: pdokAttribution,
+        center: ccoords,
+        zoom: zoom || 13,
+        dragRotate: false,
+        keyboard: false,
+      });
 
-    mapboxMap.on("load", () => onMapLoaded(mapboxMap));
-    
-    // Prevent rotation on any movement
-    mapboxMap.on("move", () => {
-      if (mapboxMap.getBearing() !== 0) {
-        mapboxMap.setBearing(0);
-      }
-    });
-    
-    // Handle map movement end - update coordinates only when dragging is complete
-    // This prevents conflicts during active dragging
-    mapboxMap.on("moveend", () => {
-      if (!disabled && !isUpdatingFromProps.current && onCoordinatesChanged) {
-        const center = mapboxMap.getCenter();
-        onCoordinatesChanged(center.lat, center.lng);
-      }
-    });
-    
-    // Handle zoom changes - use zoomend to avoid conflicts
-    mapboxMap.on("zoomend", () => {
-      if (!disabled && !isUpdatingFromProps.current && onZoomChanged) {
-        onZoomChanged(mapboxMap.getZoom());
-      }
-    });
-    
-    mapboxMap.on('styleimagemissing', (e) => {
-      mapboxMap.addImage(e.id, { width: 0, height: 0, data: new Uint8Array(0) });
-    });
+      mapboxMap.on("load", () => onMapLoaded(mapboxMap));
+
+      // Prevent rotation on any movement
+      mapboxMap.on("move", () => {
+        if (mapboxMap.getBearing() !== 0) {
+          mapboxMap.setBearing(0);
+        }
+      });
+
+      // Handle map movement end - update coordinates only when dragging is complete
+      // This prevents conflicts during active dragging
+      mapboxMap.on("moveend", () => {
+        if (!disabled && !isUpdatingFromProps.current && onCoordinatesChanged) {
+          const center = mapboxMap.getCenter();
+          onCoordinatesChanged(center.lat, center.lng);
+        }
+      });
+
+      // Handle zoom changes - use zoomend to avoid conflicts
+      mapboxMap.on("zoomend", () => {
+        if (!disabled && !isUpdatingFromProps.current && onZoomChanged) {
+          onZoomChanged(mapboxMap.getZoom());
+        }
+      });
+
+      mapboxMap.on('styleimagemissing', (e) => {
+        mapboxMap.addImage(e.id, { width: 0, height: 0, data: new Uint8Array(0) });
+      });
+    }).catch((error) => console.warn("PDOK style failed to load", error));
 
     return () => {
-      mapboxMap.remove();
+      cancelled = true;
+      mapboxMap?.remove();
     };
   }, []);
 
