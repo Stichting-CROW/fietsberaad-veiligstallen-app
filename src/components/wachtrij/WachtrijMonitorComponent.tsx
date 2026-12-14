@@ -11,6 +11,8 @@ import type {
 import WachtrijTable from './WachtrijTable';
 import WebserviceLogTable from './WebserviceLogTable';
 import Pagination from './Pagination';
+import { FiRefreshCw } from 'react-icons/fi';
+import { Button } from '~/components/common/Button';
 
 type QueueType = 'betalingen' | 'pasids' | 'transacties' | 'sync' | 'webservice_log';
 
@@ -363,13 +365,9 @@ const WachtrijMonitorComponent: React.FC = () => {
       {/* Controls */}
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center space-x-4">
-          <button
-            onClick={handleManualRefresh}
-            disabled={loading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+          <Button variant="secondary" icon={FiRefreshCw} onClick={handleManualRefresh} disabled={loading}>
             {loading ? 'Refreshing...' : 'Refresh Now'}
-          </button>
+          </Button>
           
           <label className="flex items-center">
             <input

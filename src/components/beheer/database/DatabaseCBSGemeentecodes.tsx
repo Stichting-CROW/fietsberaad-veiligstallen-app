@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { FiDownload, FiRefreshCw } from 'react-icons/fi';
+import { Button } from '~/components/common/Button';
 
 interface DatabaseCBSGemeentecodesProps {}
 
@@ -383,15 +385,16 @@ const DatabaseCBSGemeentecodes: React.FC<DatabaseCBSGemeentecodesProps> = () => 
 
       <div className="mb-6">
         <div className="mb-4 flex gap-2">
-          <button
+          <Button
+            variant="secondary"
+            icon={isLoading ? undefined : FiRefreshCw}
             onClick={handleRapport}
             disabled={isLoading}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isLoading ? (
               <>
                 <svg
-                  className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                  className="animate-spin h-4 w-4"
                   xmlns="http://www.w3.org/2000/svg"
                   fill="none"
                   viewBox="0 0 24 24"
@@ -415,17 +418,17 @@ const DatabaseCBSGemeentecodes: React.FC<DatabaseCBSGemeentecodesProps> = () => 
             ) : (
               'Refresh'
             )}
-          </button>
+          </Button>
           {data && (
-            <button
+            <Button
+              icon={isExportingRapport ? undefined : FiDownload}
               onClick={handleExportRapport}
               disabled={isLoading || isExportingRapport}
-              className="inline-flex items-center px-4 py-2 border border-amber-500 text-sm font-medium rounded-md shadow-sm text-amber-700 bg-amber-50 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isExportingRapport ? (
                 <>
                   <svg
-                    className="animate-spin -ml-1 mr-2 h-4 w-4 text-amber-600"
+                    className="animate-spin h-4 w-4 text-white"
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -438,7 +441,7 @@ const DatabaseCBSGemeentecodes: React.FC<DatabaseCBSGemeentecodesProps> = () => 
               ) : (
                 'Rapport'
               )}
-            </button>
+            </Button>
           )}
         </div>
 

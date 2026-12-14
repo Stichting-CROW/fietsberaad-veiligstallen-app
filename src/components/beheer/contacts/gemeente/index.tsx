@@ -18,6 +18,12 @@ import { useUsers } from '~/hooks/useUsers';
 import { useExploitanten } from '~/hooks/useExploitanten';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
 import { Table } from '~/components/common/Table';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { Button } from '~/components/common/Button';
+import { PageHeader } from '~/components/common/PageHeader';
+import { FiArchive, FiArrowLeft, FiEdit2, FiPlus, FiRotateCcw, FiTrash2 } from 'react-icons/fi';
+import Link from 'next/link';
+import { notifyError, notifySuccess } from '~/utils/client/notifications';
 import { userHasRight } from '~/types/utils';
 import { VSSecurityTopic } from '~/types/securityprofile';
 import { ConfirmPopover } from '~/components/ConfirmPopover';
@@ -38,6 +44,8 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
   const [archiveFilter, setArchiveFilter] = useState<"Actief" | "Verwijderd">("Actief");
   const [deleteAnchorEl, setDeleteAnchorEl] = useState<HTMLElement | null>(null);
   const [contactToDelete, setContactToDelete] = useState<string | null>(null);
+  const [archiveAnchorEl, setArchiveAnchorEl] = useState<HTMLElement | null>(null);
+  const [contactToArchive, setContactToArchive] = useState<string | null>(null);
 
   const { users, isLoading: isLoadingUsers, error: errorUsers } = useUsers();
   const { gemeenten, reloadGemeenten, isLoading: isLoadingGemeenten, error: errorGemeenten } = useGemeentenInLijst();
@@ -58,9 +66,21 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
     setCurrentContactID(id);
   };
 
-  const handleArchiveContact = async (id: string) => {
+  const handleArchiveClick = (e: React.MouseEvent<HTMLElement>, id: string) => {
+    setArchiveAnchorEl(e.currentTarget);
+    setContactToArchive(id);
+  };
+
+  const handleArchiveCancel = () => {
+    setArchiveAnchorEl(null);
+    setContactToArchive(null);
+  };
+
+  const handleArchiveConfirm = async () => {
+    if (!contactToArchive) return;
+
     try {
-      const response = await fetch(`/api/protected/gemeenten/${id}`, {
+      const response = await fetch(`/api/protected/gemeenten/${contactToArchive}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -72,9 +92,13 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
       }
 
       reloadGemeenten();
+      notifySuccess('De data-eigenaar is gearchiveerd.');
     } catch (error) {
       console.error('Error archiving gemeente:', error);
-      alert('Er is een fout opgetreden bij het archiveren van de data-eigenaar.');
+      notifyError('Er is een fout opgetreden bij het archiveren van de data-eigenaar.');
+    } finally {
+      setArchiveAnchorEl(null);
+      setContactToArchive(null);
     }
   };
 
@@ -92,9 +116,10 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
       }
 
       reloadGemeenten();
+      notifySuccess('De data-eigenaar is hersteld.');
     } catch (error) {
       console.error('Error unarchiving gemeente:', error);
-      alert('Er is een fout opgetreden bij het herstellen van de data-eigenaar.');
+      notifyError('Er is een fout opgetreden bij het herstellen van de data-eigenaar.');
     }
   };
 
@@ -121,9 +146,10 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
 
       reloadGemeenten();
       setCurrentContactID(undefined);
+      notifySuccess('De data-eigenaar is verwijderd.');
     } catch (error) {
       console.error('Error deleting gemeente:', error);
-      alert('Er is een fout opgetreden bij het verwijderen van de data-eigenaar.');
+      notifyError('Er is een fout opgetreden bij het verwijderen van de data-eigenaar.');
     } finally {
       setDeleteAnchorEl(null);
       setContactToDelete(null);
@@ -148,9 +174,23 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
     const exploitantIDs = contact.isManagedByContacts?.map(c => c.parentSiteID) || [];
     const selected = exploitantIDs.map(id => {
       const exploitant = exploitanten.find(e => e.ID === id);
-      return exploitant ? exploitant.CompanyName : "Onbekende exploitant";
-    });
-    return selected.sort().map(e => <>{e}<br/></>);
+      return exploitant?.CompanyName || "Onbekende exploitant";
+    }).sort();
+    if (selected.length === 0) return null;
+
+    const maxShown = 3;
+    const shown = selected.slice(0, maxShown);
+    const hidden = selected.slice(maxShown);
+    return (
+      <span>
+        {shown.join(', ')}
+        {hidden.length > 0 && (
+          <span className="ml-1 whitespace-nowrap text-gray-500" title={hidden.join('\n')}>
+            +{hidden.length} meer
+          </span>
+        )}
+      </span>
+    );
   };
 
   const getContactpersoonNaam = (contact: VSContactGemeenteInLijst) => {
@@ -206,31 +246,32 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
   };
 
   const renderOverview = () => {
+    const sortedData = getSortedData();
     return (
       <div>
-        <div className="flex justify-between items-center mb-4">
-          <h1 className="text-2xl font-bold">
-            {archiveFilter === "Actief" ? "Data-eigenaren" : "Gearchiveerde data-eigenaren"}
-          </h1>
-          <div className="flex items-center gap-2">
-            {hasFietsberaadSuperadmin && (
-              <button
-                onClick={() => setArchiveFilter(archiveFilter === "Actief" ? "Verwijderd" : "Actief")}
-                className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded"
-              >
-                {archiveFilter === "Actief" ? "Gearchiveerde data-eigenaren" : "Terug"}
-              </button>
-            )}
-            {archiveFilter === "Actief" && (
-              <button 
-                onClick={() => handleEditContact('new')}
-                className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
-              >
-                Nieuwe data-eigenaar
-              </button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title={archiveFilter === "Actief" ? "Data-eigenaren" : "Gearchiveerde data-eigenaren"}
+          actions={
+            <>
+              {hasFietsberaadSuperadmin && (
+                archiveFilter === "Actief" ? (
+                  <Button variant="secondary" icon={FiArchive} onClick={() => setArchiveFilter("Verwijderd")}>
+                    Gearchiveerde data-eigenaren
+                  </Button>
+                ) : (
+                  <Button variant="secondary" icon={FiArrowLeft} onClick={() => setArchiveFilter("Actief")}>
+                    Terug naar data-eigenaren
+                  </Button>
+                )
+              )}
+              {archiveFilter === "Actief" && (
+                <Button icon={FiPlus} onClick={() => handleEditContact('new')}>
+                  Nieuwe data-eigenaar
+                </Button>
+              )}
+            </>
+          }
+        />
 
         {archiveFilter === "Actief" ? (
           <GemeenteFilter
@@ -257,6 +298,10 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
           />
         )}
 
+        <p className="text-sm text-gray-500">
+          {sortedData.length} {sortedData.length === 1 ? 'data-eigenaar' : 'data-eigenaren'}
+        </p>
+
         <Table 
           columns={[
             {
@@ -269,12 +314,13 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
                 const naam = getContactpersoonNaam(contact);
                 if (!naam || !contact.contactpersoon) return null;
                 return (
-                  <a
+                  <Link
                     href={`/beheer/usersgebruikersbeheerfietsberaad/${contact.contactpersoon.UserID}`}
                     className="text-blue-600 hover:underline"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     {naam}
-                  </a>
+                  </Link>
                 );
               }
             },
@@ -289,6 +335,7 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
             }] : []),
             {
               header: 'Acties',
+              className: 'w-px',
               accessor: (contact) => {
                 const isArchived = contact.Status === "0";
                 const showArchive = !isArchived && hasFietsberaadSuperadmin;
@@ -297,50 +344,28 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
                 const showEdit = archiveFilter === "Actief";
 
                 return (
-                  <>
+                  <IconButtonGroup>
                     {showEdit && (
-                      <button 
-                        onClick={() => handleEditContact(contact.ID)} 
-                        className="text-yellow-500 mx-1 disabled:opacity-40"
-                        title="Bewerken"
-                      >
-                        ✏️
-                      </button>
+                      <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEditContact(contact.ID)} />
                     )}
                     {showArchive && (
-                      <button 
-                        onClick={() => handleArchiveContact(contact.ID)} 
-                        className="text-blue-500 mx-1 disabled:opacity-40"
-                        title="Archiveren"
-                      >
-                        📦
-                      </button>
+                      <IconButton icon={FiArchive} label="Archiveren" onClick={(e) => handleArchiveClick(e, contact.ID)} />
                     )}
                     {showUnarchive && (
-                      <button 
-                        onClick={() => handleUnarchiveContact(contact.ID)} 
-                        className="text-green-500 mx-1 disabled:opacity-40"
-                        title="Herstellen"
-                      >
-                        ↪️
-                      </button>
+                      <IconButton icon={FiRotateCcw} label="Herstellen" onClick={() => handleUnarchiveContact(contact.ID)} />
                     )}
                     {showDelete && (
-                      <button 
-                        onClick={(e) => handleDeleteClick(e, contact.ID)} 
-                        className="text-red-500 mx-1 disabled:opacity-40"
-                        title="Verwijderen"
-                      >
-                        🗑️
-                      </button>
+                      <IconButton icon={FiTrash2} label="Verwijderen" variant="danger" onClick={(e) => handleDeleteClick(e, contact.ID)} />
                     )}
-                  </>
+                  </IconButtonGroup>
                 );
               }
             }
           ]}
-          data={getSortedData()}
-          className="mt-4"
+          data={sortedData}
+          className="mt-2"
+          onRowClick={archiveFilter === "Actief" ? (contact) => handleEditContact(contact.ID) : undefined}
+          emptyMessage={archiveFilter === "Actief" ? "Geen data-eigenaren gevonden" : "Geen gearchiveerde data-eigenaren"}
           sortableColumns={["Naam", "Contactpersoon"]}
           sortColumn={sortColumn}
           sortDirection={sortDirection}
@@ -355,6 +380,17 @@ const GemeenteComponent: React.FC<GemeenteComponentProps> = (props) => {
           title="Organisatie verwijderen"
           message="Weet je zeker dat je deze organisatie wilt verwijderen? Dit kan niet ongedaan worden gemaakt."
           confirmText="Verwijderen"
+          cancelText="Annuleren"
+        />
+
+        <ConfirmPopover
+          open={Boolean(archiveAnchorEl)}
+          anchorEl={archiveAnchorEl}
+          onClose={handleArchiveCancel}
+          onConfirm={handleArchiveConfirm}
+          title="Data-eigenaar archiveren"
+          message="Weet je zeker dat je deze data-eigenaar wilt archiveren? Je kunt deze later herstellen via 'Gearchiveerde data-eigenaren'."
+          confirmText="Archiveren"
           cancelText="Annuleren"
         />
       </div>

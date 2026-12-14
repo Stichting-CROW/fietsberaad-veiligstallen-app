@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { LaagSaldoResultaat } from "~/backend/services/reports/laagSaldo";
 import { ReportPrintFooter, ReportPrintStyles, exportPdfButtonClass, stampAndPrint } from "./reportPrint";
+import { Button } from "~/components/common/Button";
 
 const LaagSaldoPanel: React.FC = () => {
   const [maxSaldoInput, setMaxSaldoInput] = useState("0,00");
@@ -73,12 +74,7 @@ const LaagSaldoPanel: React.FC = () => {
             ))}
           </select>
         </label>
-        <button
-          type="submit"
-          className="h-10 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          Zoek
-        </button>
+        <Button type="submit">Zoek</Button>
         <button
           type="button"
           onClick={() => stampAndPrint("saldotekort", footerRef.current)}

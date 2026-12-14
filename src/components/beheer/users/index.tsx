@@ -9,7 +9,14 @@ import { LoadingSpinner } from '~/components/beheer/common/LoadingSpinner';
 import { useUsers } from '~/hooks/useUsers';
 import { getNewRoleLabel, userHasRight } from '~/types/utils';
 import { Table, type Column } from '~/components/common/Table';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { FiEdit2, FiLogIn, FiPlus, FiTrash2, FiUsers } from 'react-icons/fi';
 import { SearchFilter } from '~/components/common/SearchFilter';
+import { Button } from '~/components/common/Button';
+import { PageHeader } from '~/components/common/PageHeader';
+import { Badge } from '~/components/common/Badge';
+import { FilterBar, FilterField, filterControlClassName } from '~/components/common/FilterBar';
+import { notifyError, notifySuccess } from '~/utils/client/notifications';
 import { signIn, useSession } from 'next-auth/react';
 import { VSSecurityTopic } from '~/types/securityprofile';
 
@@ -29,12 +36,15 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
   const [id, setId] = useState<string | undefined>(props.initialEditUserId);
   const [deleteAnchorEl, setDeleteAnchorEl] = useState<HTMLElement | null>(null);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
+  const [archiveAnchorEl, setArchiveAnchorEl] = useState<HTMLElement | null>(null);
+  const [userToArchive, setUserToArchive] = useState<string | null>(null);
   const [userFilter, setUserFilter] = useState<string | undefined>(undefined);
   const [roleFilter, setRoleFilter] = useState<string | undefined>(undefined);
   const [organizationFilter, setOrganizationFilter] = useState<string | undefined>(undefined);
   const [archivedUserIds, setArchivedUserIds] = useState<string[]>([]);
   const [archivedFilter, setArchivedFilter] = useState<"Yes" | "No" | "Only">("No");
   const [sortColumn, setSortColumn] = useState<string | undefined>(undefined);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [hasFullAdminRight, setHasFullAdminRight] = useState<boolean>(false);
   const [hasLimitedAdminRight, setHasLimitedAdminRight] = useState<boolean>(false);
   const [hasManageExploitantsRights, setHasManageExploitantsRights] = useState<boolean>(false);
@@ -127,15 +137,31 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
 
       // Refresh the user list
       reloadUsers();
+      notifySuccess('De gebruiker is verwijderd.');
     } catch (error) {
       console.error('Error deleting user:', error);
-      alert('Er is een fout opgetreden bij het verwijderen van de gebruiker');
+      notifyError('Er is een fout opgetreden bij het verwijderen van de gebruiker.');
     }
   };
 
   const handleDeleteCancel = () => {
     setDeleteAnchorEl(null);
     setUserToDelete(null);
+  };
+
+  const handleArchiveClick = (event: React.ChangeEvent<HTMLElement>, userId: string) => {
+    setArchiveAnchorEl(event.currentTarget);
+    setUserToArchive(userId);
+  };
+
+  const handleArchiveCancel = () => {
+    setArchiveAnchorEl(null);
+    setUserToArchive(null);
+  };
+
+  const handleArchiveConfirm = () => {
+    if (!userToArchive) return;
+    void handleArchiveToggle(userToArchive, archivedUserIds.includes(userToArchive));
   };
 
   const handleArchiveToggle = async (userId: string, isCurrentlyArchived: boolean) => {
@@ -158,11 +184,14 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
         } else {
           setArchivedUserIds(prev => [...prev, userId]);
         }
+        notifySuccess(isCurrentlyArchived ? 'De gebruiker is uit het archief gehaald.' : 'De gebruiker is gearchiveerd.');
       } else {
         console.error('Failed to update archive status');
+        notifyError('De archiefstatus van de gebruiker kon niet worden aangepast.');
       }
     } catch (error) {
       console.error('Error updating archive status:', error);
+      notifyError('De archiefstatus van de gebruiker kon niet worden aangepast.');
     }
   };
 
@@ -193,7 +222,15 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
   };
 
   const handleSort = (header: string) => {
-    setSortColumn((prev) => (prev === header ? undefined : header));
+    if (sortColumn !== header) {
+      setSortColumn(header);
+      setSortDirection('asc');
+    } else if (sortDirection === 'asc') {
+      setSortDirection('desc');
+    } else {
+      setSortColumn(undefined);
+      setSortDirection('asc');
+    }
   };
 
   const handleResetFilters = () => {
@@ -246,25 +283,26 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
         return (a.DisplayName || "").localeCompare(b.DisplayName || "");
       });
     }
+    const direction = sortDirection === 'desc' ? -1 : 1;
     if (sortColumn === 'Naam') {
-      return [...filteredusers].sort((a, b) => (a.DisplayName || "").localeCompare(b.DisplayName || ""));
+      return [...filteredusers].sort((a, b) => direction * (a.DisplayName || "").localeCompare(b.DisplayName || ""));
     }
     if (sortColumn === 'Organisatie') {
       return [...filteredusers].sort((a, b) => {
         const aOrg = props.contacts.find(contact => contact.ID === a.ownOrganizationID)?.CompanyName || "";
         const bOrg = props.contacts.find(contact => contact.ID === b.ownOrganizationID)?.CompanyName || "";
-        return aOrg.localeCompare(bOrg);
+        return direction * aOrg.localeCompare(bOrg);
       });
     }
     if (sortColumn === 'Rol') {
       return [...filteredusers].sort((a, b) => {
         const aRole = roles.find((r) => r.value === a.securityProfile?.roleId)?.label || '';
         const bRole = roles.find((r) => r.value === b.securityProfile?.roleId)?.label || '';
-        return aRole.localeCompare(bRole);
+        return direction * aRole.localeCompare(bRole);
       });
     }
     return filteredusers;
-  }, [filteredusers, sortColumn, props.contacts, roles]);
+  }, [filteredusers, sortColumn, sortDirection, props.contacts, roles]);
 
   const title = "Gebruikers";
 
@@ -337,17 +375,13 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
       {
         header: 'Type',
         accessor: (user) => (
-          user.isOwnOrganization ? 'Intern' : 'Extern'
+          user.isOwnOrganization ? <Badge color="blue">Intern</Badge> : <Badge color="gray">Extern</Badge>
         ),
       },
       {
         header: 'Status',
         accessor: (user) => (
-          user.Status === "1" ? (
-            <span className="text-green-500">●</span>
-          ) : (
-            <span className="text-red-500">●</span>
-          )
+          user.Status === "1" ? <Badge color="green">Actief</Badge> : <Badge color="red">Inactief</Badge>
         ),
       },
       ...(session?.user?.mainContactId === "1" ? [{
@@ -358,7 +392,9 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
             <input
               type="checkbox"
               checked={isArchived}
-              onChange={() => handleArchiveToggle(user.UserID, isArchived)}
+              aria-label={isArchived ? 'Uit archief halen' : 'Archiveren'}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => handleArchiveClick(e, user.UserID)}
               className="cursor-pointer w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
             />
           );
@@ -366,37 +402,33 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
       }] : []),
       {
         header: 'Acties',
+        className: 'w-px',
         accessor: (user) => (
-          <div className="whitespace-nowrap">
+          <IconButtonGroup>
             {/* <button onClick={() => handleResetPassword(user.UserID)} className="text-blue-500 mx-1 disabled:opacity-40" disabled={true || !user.isOwnOrganization}>🔑</button> */}
-            <button 
-              onClick={() => handleEditUser(user.UserID)} 
-              className="text-yellow-500 mx-1 disabled:opacity-40"
-            >
-              ✏️
-            </button>
+            <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEditUser(user.UserID)} />
             {process.env.NODE_ENV === "development" &&
               session?.user?.mainContactId === "1" && (
-                <button 
+                <IconButton
+                  icon={FiLogIn}
+                  label="Inloggen als deze gebruiker"
                   onClick={() => {
                     if(confirm('Wil je inloggen als deze gebruiker?')) {
                       handleLoginAsUser(user.UserID, user.UserName || '')
                     }
-                  }} 
-                  className="text-orange-500 mx-1" 
-                  title="Login als deze gebruiker"
-                >
-                  👤
-                </button>
+                  }}
+                />
               )}
-            {hasFullAdminRight && <button 
-              onClick={(e) => handleDeleteClick(e, user.UserID)} 
-              className="text-red-500 mx-1 disabled:opacity-40" 
-              disabled={!user.isOwnOrganization}
-            >
-              🗑️
-            </button>}
-          </div>
+            {hasFullAdminRight && (
+              <IconButton
+                icon={FiTrash2}
+                label={user.isOwnOrganization ? "Verwijderen" : "Externe gebruikers kunnen hier niet verwijderd worden"}
+                variant="danger"
+                disabled={!user.isOwnOrganization}
+                onClick={(e) => handleDeleteClick(e, user.UserID)}
+              />
+            )}
+          </IconButtonGroup>
         ),
       },
     ];
@@ -415,54 +447,47 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
           />, false, "Gebruiker bewerken", clearModalAndUrl)
       )}
       <div className={`${id!==undefined ? "hidden" : ""}`}>
-        <div className="flex justify-between items-center mb-4">
-          <h1 className="text-2xl font-bold">{title}</h1>
-          <div className="flex gap-2">
-            {hasFullAdminRight && <button 
-              onClick={() => setId('new')}
-              className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
-            >
-              Nieuwe Gebruiker
-            </button>}
-            {props.siteID!=="1" && hasManageExploitantsRights && (
-              <button 
-                onClick={() => setAddRemoveExploitant(true)}
-                className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-              >
-                Externe Organisaties Beheren
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-4 mb-4">
-          { props.siteID!=="1" && (
-          <p className="text-lg font-medium text-gray-700">
-            Op deze pagina kun u de toegangsrechten van interne en externe gebruikers {hasManageExploitantsRights ? "instellen" : "bekijken"}.
-            <br />
-            <br />
-            Met de knop "Externe Organisaties Beheren" kunt u {hasManageExploitantsRights ? "selecteren" : "bekijken"} welke externe organisaties toegang tot uw organisatie hebben.
-          </p>
+        <PageHeader
+          title={title}
+          description={props.siteID !== "1" && (
+            <>
+              Op deze pagina kunt u de toegangsrechten van interne en externe gebruikers {hasManageExploitantsRights ? "instellen" : "bekijken"}.
+              {' '}Met &quot;Externe organisaties beheren&quot; kunt u {hasManageExploitantsRights ? "selecteren" : "bekijken"} welke externe organisaties toegang tot uw organisatie hebben.
+            </>
           )}
-        </div>
+          actions={
+            <>
+              {props.siteID !== "1" && hasManageExploitantsRights && (
+                <Button variant="secondary" icon={FiUsers} onClick={() => setAddRemoveExploitant(true)}>
+                  Externe organisaties beheren
+                </Button>
+              )}
+              {hasFullAdminRight && (
+                <Button icon={FiPlus} onClick={() => setId('new')}>
+                  Nieuwe gebruiker
+                </Button>
+              )}
+            </>
+          }
+        />
 
-        <div className="mt-4 mb-4 flex items-end gap-4">
-          <div className="flex-1">
-            <SearchFilter
-              id="filterUser"
-              label="Gebruiker:"
-              value={userFilter || ""}
-              onChange={(value) => setUserFilter(value)}
-            />
-          </div>
-          <div className="flex-1 max-w-xs">
-            <label htmlFor="organizationFilter" className="block text-sm font-medium text-gray-700 mb-2">
-              Organisatie:
-            </label>
+        <FilterBar
+          onReset={handleResetFilters}
+          canReset={!!userFilter || !!roleFilter || !!organizationFilter || archivedFilter !== "No"}
+        >
+          <SearchFilter
+            id="filterUser"
+            label="Zoeken"
+            placeholder="Naam of gebruikersnaam"
+            value={userFilter || ""}
+            onChange={(value) => setUserFilter(value)}
+            className="w-72"
+            inputClassName={filterControlClassName}
+          />
+          <FilterField label="Organisatie" htmlFor="organizationFilter">
             <select 
               id="organizationFilter" 
-              name="organizationFilter" 
-              className="mt-1 p-2 border border-gray-300 rounded-md w-full" 
+              className={filterControlClassName}
               value={organizationFilter || ""}
               onChange={(e) => setOrganizationFilter(e.target.value || undefined)}
             >
@@ -473,15 +498,11 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
                 </option>
               ))}
             </select>
-          </div>
-          <div className="flex-1 max-w-xs">
-            <label htmlFor="roleFilter" className="block text-sm font-medium text-gray-700 mb-2">
-              Rol:
-            </label>
+          </FilterField>
+          <FilterField label="Rol" htmlFor="roleFilter">
             <select 
               id="roleFilter" 
-              name="roleFilter" 
-              className="mt-1 p-2 border border-gray-300 rounded-md w-full" 
+              className={filterControlClassName}
               value={roleFilter || ""}
               onChange={(e) => setRoleFilter(e.target.value || undefined)}
             >
@@ -492,43 +513,38 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
                 </option>
               ))}
             </select>
-          </div>
+          </FilterField>
           {session?.user?.mainContactId === "1" && (
-            <div className="flex-1 max-w-xs">
-              <label htmlFor="archivedFilter" className="block text-sm font-medium text-gray-700 mb-2">
-                Toon gearchiveerde gebruikers:
-              </label>
+            <FilterField label="Gearchiveerde gebruikers" htmlFor="archivedFilter">
               <select 
                 id="archivedFilter" 
-                name="archivedFilter" 
-                className="mt-1 p-2 border border-gray-300 rounded-md w-full" 
+                className={filterControlClassName}
                 value={archivedFilter}
                 onChange={(e) => setArchivedFilter(e.target.value as "Yes" | "No" | "Only")}
               >
-                <option value="No">Nee</option>
-                <option value="Yes">Ja</option>
-                <option value="Only">Alleen gearchiveerde</option>
+                <option value="No">Verbergen</option>
+                <option value="Yes">Tonen</option>
+                <option value="Only">Alleen deze tonen</option>
               </select>
-            </div>
+            </FilterField>
           )}
-          <div className="flex-shrink-0">
-            <button
-              onClick={handleResetFilters}
-              className="mt-6 px-4 py-2 bg-gray-500 hover:bg-gray-700 text-white font-medium rounded-md transition-colors duration-200"
-              title="Reset alle filters"
-            >
-              Standaard Filter
-            </button>
-          </div>
-        </div>
+        </FilterBar>
+
+        <p className="text-sm text-gray-500">
+          {sortedUsers.length} {sortedUsers.length === 1 ? 'gebruiker' : 'gebruikers'}
+          {sortedUsers.length !== users.length && ` (van ${users.length})`}
+        </p>
 
         <Table 
           columns={columns}
           data={sortedUsers}
-          className="mt-4"
+          className="mt-2"
           sortableColumns={organizationFilter ? ['Naam', 'Rol'] : ['Naam', 'Organisatie', 'Rol']}
           sortColumn={sortColumn}
+          sortDirection={sortDirection}
           onSort={handleSort}
+          onRowClick={(user) => handleEditUser(user.UserID)}
+          emptyMessage="Geen gebruikers gevonden met deze filters"
         />
 
       </div>
@@ -541,6 +557,19 @@ const UsersComponent: React.FC<UserComponentProps> = (props) => {
         title="Gebruiker verwijderen"
         message="Weet je zeker dat je deze gebruiker wilt verwijderen? Deze actie kan niet ongedaan worden gemaakt."
         confirmText="Verwijderen"
+        cancelText="Annuleren"
+      />
+
+      <ConfirmPopover
+        open={Boolean(archiveAnchorEl)}
+        anchorEl={archiveAnchorEl}
+        onClose={handleArchiveCancel}
+        onConfirm={handleArchiveConfirm}
+        title={userToArchive && archivedUserIds.includes(userToArchive) ? "Gebruiker uit archief halen" : "Gebruiker archiveren"}
+        message={userToArchive && archivedUserIds.includes(userToArchive)
+          ? "Weet je zeker dat je deze gebruiker uit het archief wilt halen?"
+          : "Weet je zeker dat je deze gebruiker wilt archiveren?"}
+        confirmText={userToArchive && archivedUserIds.includes(userToArchive) ? "Uit archief halen" : "Archiveren"}
         cancelText="Annuleren"
       />
       </>

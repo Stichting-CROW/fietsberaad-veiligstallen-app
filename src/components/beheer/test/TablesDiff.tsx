@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
+import { FiPlay, FiRefreshCw } from 'react-icons/fi';
+import { Button } from '~/components/common/Button';
 
 const LOCALSTORAGE_KEY = 'tablesDiff_tableNames';
 
@@ -258,27 +260,15 @@ const TablesDiff: React.FC = () => {
 
       {/* Action buttons */}
       <div className="mb-4 flex gap-2">
-        <button
-          onClick={handleStartCheckpoint}
-          disabled={isLoadingCheckpoint}
-          className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        <Button icon={FiPlay} onClick={handleStartCheckpoint} disabled={isLoadingCheckpoint}>
           {isLoadingCheckpoint ? 'Creating Checkpoint...' : 'Start Checkpoint'}
-        </button>
-        <button
-          onClick={handleGetDiff}
-          disabled={isLoadingDiff}
-          className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        </Button>
+        <Button variant="secondary" icon={FiRefreshCw} onClick={handleGetDiff} disabled={isLoadingDiff}>
           {isLoadingDiff ? 'Getting Diff...' : 'Get Current Diff'}
-        </button>
-        <button
-          onClick={handleReset}
-          disabled={isResetting}
-          className="bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        </Button>
+        <Button variant="danger" onClick={handleReset} disabled={isResetting}>
           {isResetting ? 'Resetting...' : 'Reset State'}
-        </button>
+        </Button>
       </div>
 
       {/* Error message */}
