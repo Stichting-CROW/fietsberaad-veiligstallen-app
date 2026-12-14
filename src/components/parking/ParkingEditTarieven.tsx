@@ -78,7 +78,7 @@ const ParkingEditTarieven = ({
             onChange={(e) => setNewBerekentStallingskosten(e.target.value === "fms")}
             disabled={!canEdit}
             options={[
-              { value: "veiligstallen", label: "VeiligStallen" },
+              { value: "veiligstallen", label: "VeiligStallen (intern)" },
               { value: "fms", label: "FMS (extern)" },
             ]}
           />
