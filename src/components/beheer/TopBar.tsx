@@ -173,7 +173,7 @@ const TopBar: React.FC<TopBarProps> = ({
     ` (${getNewRoleLabel(session?.user?.securityProfile?.roleId)})` : "";
 
   return (
-    <header className="z-10 w-full border-b border-gray-200 bg-white shadow-sm">
+    <header className="z-10 w-full border-b border-gray-200 bg-white shadow-sm print:hidden">
       <div
         className="flex w-full items-center justify-between gap-6 px-6"
         style={{ minHeight: '64px' }}

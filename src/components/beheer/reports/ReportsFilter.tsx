@@ -538,13 +538,20 @@ const ReportsFilterComponent = forwardRef<ReportsFilterHandle, ReportsFilterComp
   );
 
   // Load initial bikepark selection when bikeparks are first loaded
-  // Only runs once to set default "select all" behavior, then respects user selections
+  // Only runs once to set default "select all" behavior, then respects user selections.
+  // The stalling dialog does not keep a saved selection: it charts exactly the stallingen it was given.
   useEffect(() => {
     if (bikeparks.length === 0 || hasInitializedBikeparksRef.current) return;
     
     const validBikeparkIDs = bikeparks
       .filter(bikepark => bikepark.StallingsID !== null)
       .map(bikepark => bikepark.StallingsID as string);
+
+    if (!persistFilterState) {
+      setSelectedBikeparkIDs(validBikeparkIDs);
+      hasInitializedBikeparksRef.current = true;
+      return;
+    }
     
     // Only auto-select all if there's no saved selection from localStorage/URL
     // Check if we have a meaningful initial state (not just empty array from default)
@@ -557,7 +564,7 @@ const ReportsFilterComponent = forwardRef<ReportsFilterHandle, ReportsFilterComp
     }
     
     hasInitializedBikeparksRef.current = true;
-  }, [bikeparks]);
+  }, [bikeparks, persistFilterState]);
 
   // Track previous bikeparks to detect changes
   const previousBikeparksRef = useRef<string>('');
@@ -982,8 +989,10 @@ const ReportsFilterComponent = forwardRef<ReportsFilterHandle, ReportsFilterComp
     const showCategoryPerTypeKlant = ["stallingsduur"].includes(reportType);
 
     const isAbonnementenReport = ABONNEMENTEN_REPORT_TYPES.includes(reportType);
-    // Subscriptions belong to the municipality, not to a bike park
+    // Subscriptions belong to the municipality, not to a bike park.
+    // The stalling dialog does not persist a filter and must not offer every stalling.
     const showBikeparkSelect = !isAbonnementenReport;
+    const showStallingPicker = showBikeparkSelect && persistFilterState;
 
     // Build available X-axis options using the helper function
     const xAxisOptions = getAvailableXAxisOptions();
@@ -1111,7 +1120,7 @@ const ReportsFilterComponent = forwardRef<ReportsFilterHandle, ReportsFilterComp
           </div>
         )}
 
-        {showBikeparkSelect &&
+        {showStallingPicker &&
           <BikeparkSelect
             bikeparks={bikeparks}
             selectedBikeparkIDs={selectedBikeparkIDs}
