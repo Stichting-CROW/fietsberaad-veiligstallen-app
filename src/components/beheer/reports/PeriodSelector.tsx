@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getStartEndDT } from "./ReportsDateFunctions";
 import type { PeriodPreset, ReportState } from "./ReportsFilter";
+import { Button } from "~/components/common/Button";
 
 interface PeriodSelectorProps {
   firstDate: Date;
@@ -228,18 +229,9 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
                     max={formatDateForInput(lastDate)}
                   />
                 </label>
-                <button
-                  type="button"
-                  onClick={handleApplyCustomRange}
-                  disabled={isCustomRangeInvalid}
-                  className={`inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-blue-400 ${
-                    isCustomRangeInvalid
-                      ? "cursor-not-allowed bg-blue-200"
-                      : "bg-blue-600 hover:bg-blue-700"
-                  }`}
-                >
+                <Button onClick={handleApplyCustomRange} disabled={isCustomRangeInvalid}>
                   Pas toe
-                </button>
+                </Button>
                 {isCustomRangeInvalid && (
                   <p className="text-xs text-red-500">
                     Kies een geldige begin- en einddatum.

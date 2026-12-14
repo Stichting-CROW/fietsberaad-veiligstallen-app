@@ -10,7 +10,12 @@ import { useSession } from 'next-auth/react';
 import { Table } from '~/components/common/Table';
 import { userCanDeleteFietsenstalling, userHasRight } from "~/types/utils";
 import { VSSecurityTopic } from "~/types/securityprofile";
-import { AdminButton } from '~/components/beheer/AdminButton';
+import { Button } from '~/components/common/Button';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { PageHeader } from '~/components/common/PageHeader';
+import { Badge } from '~/components/common/Badge';
+import { FiEdit2, FiEyeOff, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { notifyError } from '~/utils/client/notifications';
 import { StallingsdataControleModal } from './StallingsdataControleModal';
 
 interface FietsenstallingenComponentProps {
@@ -320,7 +325,7 @@ const FietsenstallingenComponent: React.FC<FietsenstallingenComponentProps> = ({
         reloadFietsenstallingen();
       } catch (error) {
         console.error('Error creating new parking:', error);
-        alert('Er is een fout opgetreden bij het aanmaken van de nieuwe stalling');
+        notifyError('Er is een fout opgetreden bij het aanmaken van de nieuwe stalling');
       }
     } else {
       setCurrentParkingId(id);
@@ -356,7 +361,7 @@ const FietsenstallingenComponent: React.FC<FietsenstallingenComponentProps> = ({
         }
       } catch (error) {
         console.error('Error deleting parking:', error);
-        alert('Er is een fout opgetreden bij het verwijderen van de stalling');
+        notifyError('Er is een fout opgetreden bij het verwijderen van de stalling');
       }
     }
   };
@@ -379,7 +384,7 @@ const FietsenstallingenComponent: React.FC<FietsenstallingenComponentProps> = ({
         reloadFietsenstallingen();
       } catch (error) {
         console.error('Error hiding parking:', error);
-        alert('Er is een fout opgetreden bij het verbergen van de stalling');
+        notifyError('Er is een fout opgetreden bij het verbergen van de stalling');
       }
     }
   };
@@ -448,11 +453,11 @@ const FietsenstallingenComponent: React.FC<FietsenstallingenComponentProps> = ({
 
   const getStatusDisplay = (status: string | null) => {
     if (status === "1") {
-      return <span className="text-green-500">●</span>;
+      return <Badge color="green">Actief</Badge>;
     } else if (status === "0") {
-      return <span className="text-red-500">●</span>;
+      return <Badge color="red">Inactief</Badge>;
     } else if (status === "aanm") {
-      return "Aanmelding";
+      return <Badge color="amber">Aanmelding</Badge>;
     }
     return status || '';
   };
@@ -479,29 +484,21 @@ const FietsenstallingenComponent: React.FC<FietsenstallingenComponentProps> = ({
 
     return (
       <div>
-        <div className="flex justify-between items-center mb-4">
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold">Fietsenstallingen</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            {canCreateNew && (
-              <AdminButton
-                onClick={() => setControleModalOpen(true)}
-                style={{ backgroundColor: '#22c55e' }}
-              >
-                Controle
-              </AdminButton>
-            )}
-            {canCreateNew && (
-              <AdminButton
-                onClick={() => handleEdit('new')}
-                style={{ backgroundColor: '#22c55e' }}
-              >
-                Nieuwe stalling
-              </AdminButton>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Fietsenstallingen"
+          actions={
+            canCreateNew && (
+              <>
+                <Button variant="secondary" onClick={() => setControleModalOpen(true)}>
+                  Controle
+                </Button>
+                <Button icon={FiPlus} onClick={() => handleEdit('new')}>
+                  Nieuwe stalling
+                </Button>
+              </>
+            )
+          }
+        />
 
         <div className="mb-4">
           <div className="mb-2">
@@ -627,25 +624,20 @@ const FietsenstallingenComponent: React.FC<FietsenstallingenComponentProps> = ({
               },
               {
                 header: 'Acties',
+                className: 'w-px',
                 accessor: (parking: ParkingDetailsType) => (
-                  <div className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => handleEdit(parking.ID)}
-                      className="text-yellow-500 mx-1 disabled:opacity-40"
-                    >
-                      ✏️
-                    </button>
+                  <IconButtonGroup>
+                    <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEdit(parking.ID)} />
                     {(canDelete || canHide) && (
-                      <button
+                      <IconButton
+                        icon={canDelete ? FiTrash2 : FiEyeOff}
+                        label={canDelete ? "Stalling verwijderen" : "Stalling verbergen"}
+                        variant={canDelete ? 'danger' : 'default'}
                         onClick={() => canDelete ? handleDelete(parking.ID) : handleHide(parking.ID)}
                         disabled={!canDelete && parking.Status === "0"}
-                        title={canDelete ? "Stalling verwijderen" : "Stalling verbergen"}
-                        className="text-red-500 mx-1 disabled:opacity-40"
-                      >
-                        🗑️
-                      </button>
+                      />
                     )}
-                  </div>
+                  </IconButtonGroup>
                 ),
               }
             ]}

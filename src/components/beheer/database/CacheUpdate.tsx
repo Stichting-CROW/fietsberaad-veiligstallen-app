@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import moment from 'moment';
+import { FiRefreshCw } from 'react-icons/fi';
+import { Button } from '~/components/common/Button';
 
 interface CacheUpdateComponentProps {
   title?: string;
@@ -57,13 +59,9 @@ const CacheUpdateComponent: React.FC<CacheUpdateComponentProps> = ({ title = 'Ra
               onChange={(e) => setStartDate(moment(e.target.value).toDate())}
               className="p-2 border-2 border-gray-400 rounded-md w-56"
             />
-            <button
-              onClick={handleUpdate}
-              disabled={isLoading}
-              className={`h-10 px-4 rounded-md text-white ${isLoading ? 'bg-blue-300' : 'bg-blue-500 hover:bg-blue-700'}`}
-            >
+            <Button icon={FiRefreshCw} onClick={handleUpdate} disabled={isLoading}>
               {isLoading ? 'Bezig met bijwerken…' : 'Bijwerken'}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { type z } from 'zod';
 import { VSUserRoleValuesNew } from '~/types/users';
 import PageTitle from "~/components/PageTitle";
-import Button from '@mui/material/Button';
+import { Button } from '~/components/common/Button';
 import FormInput from "~/components/Form/FormInput";
 import FormSelect from "~/components/Form/FormSelect";
 import { UserAccessRight } from './UserAccessRight';
@@ -439,6 +439,7 @@ ${session?.user?.email}`;
           {!isNew && (
             <Button
               key="b-3"
+              variant="secondary"
               className="ml-2 mt-3 sm:mt-0"
               onClick={handleReset}
               disabled={!isDataChanged()}
@@ -510,17 +511,16 @@ ${session?.user?.email}`;
                 autoComplete="new-password"
                 className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
               />
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   const randomPwd = generateRandomPassword();
                   setPassword(randomPwd);
                 }}
-                className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded whitespace-nowrap"
                 disabled={!hasLimitedAdminRight}
               >
                 Random
-              </button>
+              </Button>
             </div>
           </div>
         ) : isChangingPassword ? (
@@ -539,47 +539,45 @@ ${session?.user?.email}`;
                     autoComplete="new-password"
                     className={`flex-1 px-5 py-2 border rounded-full my-2 ${!hasLimitedAdminRight ? 'opacity-50 bg-gray-100 cursor-not-allowed' : ''}`}
                   />
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    className="my-2"
                     onClick={handleCancelPasswordChange}
-                    className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded whitespace-nowrap"
                   >
                     Annuleren
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="my-2"
                     onClick={() => {
                       const randomPwd = generateRandomPassword();
                       setNewPassword(randomPwd);
                       setPassword(randomPwd);
                     }}
-                    className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded whitespace-nowrap"
                     disabled={!hasLimitedAdminRight}
                   >
                     Random
-                  </button>
+                  </Button>
                 </div>
               </div>
             </>
           ) : (
             // Existing user - show change password button
             <div className="mb-4 flex gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={handleSendPasswordSetupEmail}
-                className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
                 disabled={!hasLimitedAdminRight || passwordSetupCooldown}
               >
                 Laat gebruiker het wachtwoord kiezen
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={handleChangePassword}
-                className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
                 disabled={!hasLimitedAdminRight}
               >
                 Stel wachtwoord in
-              </button>
+              </Button>
             </div>
           )}
           <br />
@@ -630,18 +628,12 @@ ${session?.user?.email}`;
                 }
               </p>
               <div className="flex gap-2 justify-end">
-                <button
-                  onClick={() => handleEmailDialog(false, isNew)}
-                  className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded"
-                >
+                <Button variant="secondary" onClick={() => handleEmailDialog(false, isNew)}>
                   Nee
-                </button>
-                <button
-                  onClick={() => handleEmailDialog(true, isNew)}
-                  className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                >
+                </Button>
+                <Button onClick={() => handleEmailDialog(true, isNew)}>
                   Ja
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -657,12 +649,9 @@ ${session?.user?.email}`;
                 De email kan niet worden verstuurd via de veiligstallen backend.
               </p>
               <div className="flex gap-2 justify-end">
-                <button
-                  onClick={handleErrorDialog}
-                  className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                >
+                <Button onClick={handleErrorDialog}>
                   OK
-                </button>
+                </Button>
               </div>
             </div>
           </div>

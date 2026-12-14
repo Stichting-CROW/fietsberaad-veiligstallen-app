@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import FormInput from "~/components/Form/FormInput";
 import PageTitle from "~/components/PageTitle";
-import Button from "@mui/material/Button";
+import { Button } from "~/components/common/Button";
+import { FiArrowLeft } from "react-icons/fi";
 
 import { type VSContactDataprovider, VSContactItemType } from "~/types/contacts";
 import type { DataproviderValidateResponse } from "~/pages/api/protected/dataprovider/validate";
@@ -231,6 +232,8 @@ const DataproviderEdit = (props: DataproviderEditProps) => {
             </Button>
             <Button
               key="b-3"
+              variant="secondary"
+              icon={props.onClose ? FiArrowLeft : undefined}
               className="ml-2 mt-3 sm:mt-0"
               onClick={() => {
                 handleReset();
@@ -248,6 +251,8 @@ const DataproviderEdit = (props: DataproviderEditProps) => {
         {!isEditing && props.onClose && (
           <Button
             key="b-4"
+            variant="secondary"
+            icon={FiArrowLeft}
             className="ml-2 mt-3 sm:mt-0"
             onClick={() => props.onClose && props.onClose(isDataChanged())}
           >
@@ -300,13 +305,12 @@ const DataproviderEdit = (props: DataproviderEditProps) => {
               autoComplete="new-password"
               className="my-2 w-full rounded-full border px-5 py-2"
             />
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => setPassword(generateRandomPassword())}
-              className="whitespace-nowrap rounded bg-blue-500 px-4 py-2 font-bold text-white hover:bg-blue-700"
             >
               Random
-            </button>
+            </Button>
           </div>
         </label>
         <br />

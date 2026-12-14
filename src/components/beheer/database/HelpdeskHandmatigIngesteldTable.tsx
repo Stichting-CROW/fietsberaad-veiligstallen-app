@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { type HelpdeskHandmatigIngesteldStatus, type HelpdeskHandmatigIngesteldParams, type HelpdeskHandmatigIngesteldActions, type HelpdeskHandmatigIngesteldResult } from "~/backend/services/database-service";
+import { Button } from "~/components/common/Button";
 
 const HelpdeskHandmatigIngesteldTableComponent: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -98,32 +99,20 @@ const HelpdeskHandmatigIngesteldTableComponent: React.FC = () => {
       <div className="flex flex-row space-x-2">
         {helpdeskHandmatigIngesteldStatus?.status === 'available' ? (
           <>
-            <button
-              onClick={() => handleProcessField('update')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Veld Vullen
-            </button>
-            <button
-              onClick={() => handleProcessField('droptable')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Verwijder Veld
-            </button>
-            <button
-              onClick={() => window.open('/test/helpdesk', '_blank')}
-              className={`p-2 rounded-md bg-green-500 hover:bg-green-700 text-white w-64`}
-            >
+            <Button onClick={() => handleProcessField('update')} className="w-64">
+              Veld vullen
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessField('droptable')} className="w-64">
+              Verwijder veld
+            </Button>
+            <Button variant="secondary" onClick={() => window.open('/test/helpdesk', '_blank')} className="w-64">
               Rapport
-            </button>
+            </Button>
           </>
         ) : (
-          <button
-            onClick={() => handleProcessField('createtable')}
-            className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-          >
-            Genereer Veld
-          </button>
+          <Button onClick={() => handleProcessField('createtable')} className="w-64">
+            Genereer veld
+          </Button>
         )}
       </div>
     );

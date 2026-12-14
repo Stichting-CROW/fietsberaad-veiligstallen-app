@@ -4,6 +4,9 @@ import type { VSFAQ } from '~/types/faq';
 import RichTextEditor from '~/components/common/RichTextEditor';
 import FormSelect from '~/components/Form/FormSelect';
 import FormInput from '~/components/Form/FormInput';
+import { Button } from '~/components/common/Button';
+import { IconButton } from '~/components/common/IconButton';
+import { FiX } from 'react-icons/fi';
 
 type FaqEditProps = {
   id: string;
@@ -124,12 +127,7 @@ const FaqEdit: React.FC<FaqEditProps> = ({
         <h2 className="text-2xl font-bold">
           {id === 'new' ? 'Nieuwe FAQ' : 'Bewerk FAQ'}
         </h2>
-        <button
-          onClick={() => onClose(true)}
-          className="text-gray-500 hover:text-gray-700"
-        >
-          ✕
-        </button>
+        <IconButton icon={FiX} label="Sluiten" onClick={() => onClose(true)} />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -205,20 +203,12 @@ const FaqEdit: React.FC<FaqEditProps> = ({
         }
 
         <div className="flex justify-end space-x-4 pt-4">
-          <button
-            type="button"
-            onClick={() => onClose(true)}
-            className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-          >
+          <Button variant="secondary" onClick={() => onClose(true)}>
             Annuleren
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" disabled={isSaving}>
             {isSaving ? 'FAQ opslaan...' : 'FAQ opslaan'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

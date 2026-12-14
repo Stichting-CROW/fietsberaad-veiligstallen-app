@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { type VSTariefcode } from "~/types/tariefcodes";
 import FormInput from "~/components/Form/FormInput";
-import { Button } from "~/components/Button";
+import { Button } from "~/components/common/Button";
+import { IconButton, IconButtonGroup } from "~/components/common/IconButton";
 import { Table } from "~/components/common/Table";
+import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import Modal from "~/components/Modal";
 import SectionBlock from "~/components/SectionBlock";
 
@@ -202,29 +204,12 @@ const TariefcodesTable: React.FC = () => {
               },
               {
                 header: "Actie",
+                className: "w-px",
                 accessor: (tariefcode: VSTariefcode) => (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleEdit(tariefcode);
-                      }}
-                      className="text-yellow-500 hover:text-yellow-700 disabled:opacity-40"
-                      title="Bewerken"
-                    >
-                      ✏️
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDelete(tariefcode.ID);
-                      }}
-                      className="text-red-500 hover:text-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                      title="Verwijderen"
-                    >
-                      🗑️
-                    </button>
-                  </div>
+                  <IconButtonGroup>
+                    <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEdit(tariefcode)} />
+                    <IconButton icon={FiTrash2} label="Verwijderen" variant="danger" onClick={() => handleDelete(tariefcode.ID)} />
+                  </IconButtonGroup>
                 ),
               },
             ]}
@@ -237,7 +222,7 @@ const TariefcodesTable: React.FC = () => {
       {/* Add new tariefcode */}
       {tariefcodes.length > 0 && (
         <div className="mt-4">
-          <Button onClick={handleCreate}>
+          <Button icon={FiPlus} onClick={handleCreate}>
             Nieuwe tariefcode toevoegen
           </Button>
         </div>
@@ -281,7 +266,7 @@ const TariefcodesTable: React.FC = () => {
 
             <div className="flex gap-2">
               <Button onClick={handleSaveEdit}>Opslaan</Button>
-              <Button onClick={handleCancelEdit}>Afbreken</Button>
+              <Button variant="secondary" onClick={handleCancelEdit}>Afbreken</Button>
             </div>
           </div>
         </Modal>

@@ -1,6 +1,8 @@
 import React from 'react';
 import type { VSFAQ } from "~/types/faq";
 import { Table } from '~/components/common/Table';
+import { IconButton, IconButtonGroup } from '~/components/common/IconButton';
+import { FiArrowDown, FiArrowUp, FiEdit2, FiTrash2 } from 'react-icons/fi';
 
 const FaqSection = ({
   section, items, handleEditFaq, handleDeleteFaq, handleMoveUp, handleMoveDown
@@ -41,48 +43,20 @@ const FaqSection = ({
               const isFirst = currentIndex === 0;
               const isLast = currentIndex === sortedItems.length - 1;
               return (
-                <div className="whitespace-nowrap">
+                <IconButtonGroup>
                   {isFirst ? (
-                    <span className="mx-1 text-xl invisible inline-block" aria-hidden="true">
-                      ▲
-                    </span>
+                    <span className="inline-block h-8 w-8" aria-hidden="true" />
                   ) : (
-                    <button 
-                      onClick={() => handleMoveUp(faq.ID, currentIndex)} 
-                      className="text-blue-500 mx-1 text-xl"
-                      title="Omhoog"
-                    >
-                      ▲
-                    </button>
+                    <IconButton icon={FiArrowUp} label="Omhoog" onClick={() => handleMoveUp(faq.ID, currentIndex)} />
                   )}
                   {isLast ? (
-                    <span className="mx-1 text-xl invisible inline-block" aria-hidden="true">
-                      ▼
-                    </span>
+                    <span className="inline-block h-8 w-8" aria-hidden="true" />
                   ) : (
-                    <button 
-                      onClick={() => handleMoveDown(faq.ID, currentIndex)} 
-                      className="text-blue-500 mx-1 text-xl"
-                      title="Omlaag"
-                    >
-                      ▼
-                    </button>
+                    <IconButton icon={FiArrowDown} label="Omlaag" onClick={() => handleMoveDown(faq.ID, currentIndex)} />
                   )}
-                  <button 
-                    onClick={() => handleEditFaq(faq.ID)} 
-                    className="text-yellow-500 mx-1 disabled:opacity-40 text-xl"
-                    title="Bewerken"
-                  >
-                    ✏️
-                  </button>
-                  <button 
-                    onClick={() => handleDeleteFaq(faq.ID)} 
-                    className="text-red-500 mx-1 disabled:opacity-40 text-xl"
-                    title="Verwijderen"
-                  >
-                    🗑️
-                  </button>
-                </div>
+                  <IconButton icon={FiEdit2} label="Bewerken" onClick={() => handleEditFaq(faq.ID)} />
+                  <IconButton icon={FiTrash2} label="Verwijderen" variant="danger" onClick={() => handleDeleteFaq(faq.ID)} />
+                </IconButtonGroup>
               );
             },
             className: 'whitespace-nowrap'

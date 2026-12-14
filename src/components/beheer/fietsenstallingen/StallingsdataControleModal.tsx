@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import Modal from "~/components/Modal";
 import type { Session } from "next-auth";
+import { Button } from "~/components/common/Button";
+import { notifyError } from "~/utils/client/notifications";
 
 interface StallingsdataControleModalProps {
   onClose: () => void;
@@ -41,11 +43,11 @@ export function StallingsdataControleModal({
         setConfirmed(true);
       } else {
         const data = (await res.json()) as { error?: string };
-        alert(data.error ?? "Het opslaan van de controle is mislukt.");
+        notifyError(data.error ?? "Het opslaan van de controle is mislukt.");
       }
     } catch (err) {
       console.error("datakwaliteit-controle error:", err);
-      alert("Er is een fout opgetreden bij het opslaan.");
+      notifyError("Er is een fout opgetreden bij het opslaan.");
     } finally {
       setSubmitting(false);
     }
@@ -120,13 +122,9 @@ export function StallingsdataControleModal({
               </span>
             </label>
           </div>
-          <button
-            type="submit"
-            disabled={!checked || submitting}
-            className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+          <Button type="submit" disabled={!checked || submitting}>
             {submitting ? "Bezig..." : "Bevestigen"}
-          </button>
+          </Button>
         </form>
       ) : (
         <div className="space-y-4">

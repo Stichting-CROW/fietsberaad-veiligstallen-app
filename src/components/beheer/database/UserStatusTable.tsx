@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { type UserStatusStatus, type UserStatusParams, type UserStatusActions, type UserStatusResult } from "~/backend/services/database-service";
+import { Button } from "~/components/common/Button";
 
 const UserStatusTableComponent: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -100,32 +101,20 @@ const UserStatusTableComponent: React.FC = () => {
       <div className="flex flex-row space-x-2">
         {userStatusStatus?.status === 'available' ? (
           <>
-            <button
-              onClick={() => handleProcessTable('update')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Tabel Vullen
-            </button>
-            <button
-              onClick={() => handleProcessTable('clear')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Tabel Leegmaken
-            </button>
-            <button
-              onClick={() => handleProcessTable('droptable')}
-              className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-            >
-              Verwijder Tabel
-            </button>
+            <Button onClick={() => handleProcessTable('update')} className="w-64">
+              Tabel vullen
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessTable('clear')} className="w-64">
+              Tabel leegmaken
+            </Button>
+            <Button variant="danger" onClick={() => handleProcessTable('droptable')} className="w-64">
+              Verwijder tabel
+            </Button>
           </>
         ) : (
-          <button
-            onClick={() => handleProcessTable('createtable')}
-            className={`p-2 rounded-md bg-blue-500 hover:bg-blue-700 text-white w-64`}
-          >
-            Genereer Tabel
-          </button>
+          <Button onClick={() => handleProcessTable('createtable')} className="w-64">
+            Genereer tabel
+          </Button>
         )}
       </div>
     );
