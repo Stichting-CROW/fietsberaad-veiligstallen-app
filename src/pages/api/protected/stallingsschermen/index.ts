@@ -20,17 +20,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const siteId = typeof req.query.siteId === "string" ? req.query.siteId : undefined;
 
   if (siteId) {
-    const stallings = await prisma.fietsenstallingen.findMany({
-      where: { SiteID: siteId, Status: "1" },
-      select: { ID: true, Title: true, StallingsID: true },
-      orderBy: { Title: "asc" },
-    });
+    const [stallings, activeSlideCount] = await Promise.all([
+      prisma.fietsenstallingen.findMany({
+        where: { SiteID: siteId, Status: "1" },
+        select: { ID: true, Title: true, StallingsID: true },
+        orderBy: { Title: "asc" },
+      }),
+      prisma.presentations.count({
+        where: { SiteID: siteId, Status: "1" },
+      }),
+    ]);
     return res.status(200).json({
       data: stallings.map((s) => ({
         id: s.ID,
         title: s.Title ?? "",
         stallingsID: s.StallingsID,
       })),
+      hasActivePresentationSlides: activeSlideCount > 0,
     });
   }
 

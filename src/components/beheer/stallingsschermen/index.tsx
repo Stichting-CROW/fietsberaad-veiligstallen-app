@@ -56,6 +56,7 @@ const StallingsschermenComponent: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [iframeKey, setIframeKey] = useState(0);
   const [appOrigin, setAppOrigin] = useState("");
+  const [hasActivePresentationSlides, setHasActivePresentationSlides] = useState(false);
 
   const isDev = process.env.NODE_ENV === "development";
 
@@ -82,12 +83,19 @@ const StallingsschermenComponent: React.FC = () => {
     if (!siteId) {
       setStallingen([]);
       setStallingId("");
+      setHasActivePresentationSlides(false);
       return;
     }
     void fetch(`/api/protected/stallingsschermen?siteId=${encodeURIComponent(siteId)}`)
       .then((r) => r.json())
-      .then((json) => setStallingen(json.data ?? []))
-      .catch(() => setStallingen([]));
+      .then((json) => {
+        setStallingen(json.data ?? []);
+        setHasActivePresentationSlides(Boolean(json.hasActivePresentationSlides));
+      })
+      .catch(() => {
+        setStallingen([]);
+        setHasActivePresentationSlides(false);
+      });
     setStallingId("");
   }, [siteId]);
 
@@ -117,6 +125,9 @@ const StallingsschermenComponent: React.FC = () => {
   const previewReady =
     selectedGemeente?.urlName &&
     (!tabNeedsStalling || selectedStalling?.stallingsID);
+  const showNoSlidesMessage = Boolean(
+    previewReady && mainTab === "presentaties-slide" && !hasActivePresentationSlides
+  );
 
   const devUrl = urls.previewUrl && appOrigin ? `${appOrigin}${urls.previewUrl}` : urls.previewUrl;
 
@@ -252,6 +263,19 @@ const StallingsschermenComponent: React.FC = () => {
             ? "Kies een gemeente met UrlName en een stalling met StallingsID."
             : "Kies een gemeente met UrlName."}
         </Typography>
+      ) : showNoSlidesMessage ? (
+        <Box
+          sx={{
+            border: "1px solid #ccc",
+            borderRadius: 1,
+            p: 3,
+            bgcolor: "#fafafa",
+          }}
+        >
+          <Typography color="text.secondary">
+            Deze gemeente heeft geen actieve presentatie-slides ingesteld.
+          </Typography>
+        </Box>
       ) : (
         <Box
           sx={{
