@@ -45,6 +45,8 @@ import PrivacyBeheerComponent from '~/components/beheer/privacy';
 import AzureKostenComponent from '~/components/beheer/azure-kosten';
 import AchtergrondtakenComponent from '~/components/beheer/achtergrondtaken';
 import TestOmgeving from '~/components/beheer/test-omgeving/TestOmgeving';
+import StallingstatusOverviewComponent from '~/components/beheer/stallingstatus/StallingstatusOverview';
+import StallingstatusDetailComponent from '~/components/beheer/stallingstatus/StallingstatusDetail';
 
 import { VSMenuTopic } from "~/types/index";
 import { VSSecurityTopic } from "~/types/securityprofile";
@@ -618,6 +620,20 @@ const BeheerPage: React.FC<BeheerPageProps> = ({
             <AccessDenied />
           );
           break;
+        case VSMenuTopic.Stallingstatus: {
+          const hasStallingstatusAccess =
+            userHasRight(session?.user?.securityProfile, VSSecurityTopic.rapportages) ||
+            userHasRight(session?.user?.securityProfile, VSSecurityTopic.fietsberaad_superadmin);
+          const stallingsId = typeof queryRouter.query.id === "string" ? queryRouter.query.id : undefined;
+          if (!hasStallingstatusAccess) {
+            selectedComponent = <AccessDenied />;
+          } else if (stallingsId) {
+            selectedComponent = <StallingstatusDetailComponent key={stallingsId} stallingsId={stallingsId} />;
+          } else {
+            selectedComponent = <StallingstatusOverviewComponent />;
+          }
+          break;
+        }
         default:
           console.warn("unknown component", activecomponent);
           selectedComponent = undefined;

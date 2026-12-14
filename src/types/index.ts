@@ -61,5 +61,6 @@ export enum VSMenuTopic {
     "Stallingsschermen" = "stallingsschermen",
     "AzureKosten" = "azurekosten",
     "Achtergrondtaken" = "achtergrondtaken",
+    "Stallingstatus" = "stallingstatus",
 
 }
