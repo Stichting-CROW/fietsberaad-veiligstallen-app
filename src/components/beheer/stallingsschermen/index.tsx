@@ -250,7 +250,11 @@ const StallingsschermenComponent: React.FC = () => {
           setMainTab(v);
           setIframeKey((k) => k + 1);
         }}
-        sx={{ mb: 2 }}
+        variant="scrollable"
+        scrollButtons="auto"
+        allowScrollButtonsMobile
+        visibleScrollbar
+        sx={{ mb: 2, maxWidth: "100%", minWidth: 0 }}
       >
         {MAIN_TABS.map((t) => (
           <Tab key={t.id} value={t.id} label={t.label} />
