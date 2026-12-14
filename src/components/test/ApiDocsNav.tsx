@@ -2,7 +2,7 @@ import React from "react";
 
 export const API_DOCS_NAV = [
   { href: "/docs/api", label: "Overzicht" },
-  { href: "/docs/api/v4", label: "Open data en FMS" },
+  { href: "/docs/api/fms", label: "Open data en FMS" },
   { href: "/docs/api/reporting/v4", label: "Rapportage" },
   { href: "/docs/api/migratie", label: "Migratie" },
 ] as const;

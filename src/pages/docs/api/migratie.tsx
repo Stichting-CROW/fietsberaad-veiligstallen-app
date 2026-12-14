@@ -22,7 +22,7 @@ const ApiDocsMigrationPage: React.FC = () => {
         <h1 className="text-2xl font-semibold">Migratie</h1>
         <p className="mt-4">
           Nieuwe integraties gebruiken v4:{" "}
-          <a href="/docs/api/v4" className="text-blue-700 hover:underline">
+          <a href="/docs/api/fms" className="text-blue-700 hover:underline">
             open data en FMS
           </a>
           . Bestaande koppelingen op v2 of v3 stappen over via de pagina&apos;s hieronder.

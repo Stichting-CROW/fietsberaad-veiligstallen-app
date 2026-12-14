@@ -5,7 +5,7 @@ info:
     Fietsenstallingen Management Service REST API (**V2 en V3**).
 
     Nieuwe integraties gebruiken **v4** (`/api/fms/v4/...`).
-    [Overzicht](/docs/api), [open data en FMS](/docs/api/v4).
+    [Overzicht](/docs/api), [open data en FMS](/docs/api/fms).
     Migratie: [Migratie](/docs/api/migratie).
 
     V2-paden: `/REST/v1/...`, `/v2/REST/...` (vaak hoofdletter-keys).
@@ -64,7 +64,7 @@ servers:
   - url: https://remote.veiligstallen.nl
     description: FMS V2/V3
   - url: /api/fms
-    description: Deze host — v4; zie /docs/api/v4
+    description: Deze host — v4; zie /docs/api/fms
 
 security:
   - basicAuth: []
