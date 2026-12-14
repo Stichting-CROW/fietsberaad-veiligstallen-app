@@ -128,6 +128,10 @@ export const gemeenteSchema = z.object({
   Status_website: z.enum(["0", "1"])
     .nullable()
     .optional(),
+  ShareGoogleMaps: z.boolean()
+    .optional(),
+  ShareOpenStreetMap: z.boolean()
+    .optional(),
 });
 
 export const gemeenteCreateSchema = gemeenteSchema.omit({ ID: true });
@@ -154,6 +158,8 @@ export const getDefaultNewGemeente = (naam = "Nieuwe gemeente")=> {
     ThemeColor1: "#1f99d2",
     ThemeColor2: "#96c11f",
     Status_website: "0" as const,
+    ShareGoogleMaps: true,
+    ShareOpenStreetMap: true,
     modules_contacts: [],
   }
 }
