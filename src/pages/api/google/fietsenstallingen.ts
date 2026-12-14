@@ -111,6 +111,17 @@ const deriveGuarded = (stallingTypeName: string | null | undefined): string => {
   return stallingTypeName.toLowerCase().includes("onbewaakt") ? "no" : "yes";
 };
 
+/** Public site origin for stalling links in the feed. The Next.js site is served on beta, not veiligstallen.nl. */
+const getPublicSiteOrigin = (req: NextApiRequest): string => {
+  const forwardedHost = req.headers["x-forwarded-host"];
+  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) ?? req.headers.host ?? "";
+  const normalizedHost = host.toLowerCase();
+
+  if (normalizedHost.includes("localhost")) return "http://localhost:3000";
+  if (normalizedHost.includes("azurewebsites.net")) return "https://vstfb-eu-acc-app01.azurewebsites.net";
+  return "https://beta.veiligstallen.nl";
+};
+
 export default async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" });
@@ -125,6 +136,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
   }
 
   try {
+    const baseUrl = getPublicSiteOrigin(req);
     const tariefcodes = await prisma.tariefcodes.findMany({
       select: {
         ID: true,
@@ -256,8 +268,8 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
       const municipalityUrl = parking.contacts_fietsenstallingen_SiteIDTocontacts?.UrlName;
       const titleSlug = titleToSlug(parking.Title);
       const generatedVsUrl = municipalityUrl
-        ? `https://veiligstallen.nl/${municipalityUrl}/?name=${titleSlug}&stallingid=${parking.ID}`
-        : `https://veiligstallen.nl/?name=${titleSlug}&stallingid=${parking.ID}`;
+        ? `${baseUrl}/${municipalityUrl}?name=${titleSlug}&stallingid=${parking.ID}`
+        : `${baseUrl}/?name=${titleSlug}&stallingid=${parking.ID}`;
 
       const sectionCapacity = aggregateCapacityByVehicleType(parking.fietsenstalling_secties);
       const totalCapacity = sectionCapacity.total > 0
