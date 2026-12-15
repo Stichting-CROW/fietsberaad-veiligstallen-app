@@ -135,7 +135,7 @@ const ParkingEditVerwijssysteem: React.FC<Props> = ({
             </>
           )}
           <p className="text-sm text-gray-600 mt-2">
-            Bij FMS volgt de bezetting de in- en uitchecks. Een bezettingsmelding zet het getal altijd; komt die van een andere login dan de gekozen bron, dan staat er een waarschuwing (occupationSourceWarning) in de webservice-log.
+            Bij FMS volgt de bezetting de in- en uitchecks. Een bezettingsmelding zet het schermgetal alleen als de login de gekozen bron is. Een melding van een andere login gaat alleen naar de historie.
           </p>
         </fieldset>
         <div>

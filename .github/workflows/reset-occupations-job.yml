@@ -1,0 +1,30 @@
+name: Reset occupations job
+
+on:
+  # No schedule while ColdFusion resetOccupations.cfm still runs.
+  # After that job stops, add a daily cron and keep the skip below.
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Recompute live occupation for FMS stallingen
+        run: |
+          set -e
+          BASE_URL="${PROD_NEXTAUTH_URL%/}"
+          if [ -z "$CRON_SECRET" ] || [ -z "$BASE_URL" ]; then
+            echo "Reset occupations job skipped: URL or token is not configured"
+            exit 0
+          fi
+          CODE=$(curl -sS -o /tmp/reset-occupations-job.json -w "%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$BASE_URL/api/cron/reset-occupations")
+          cat /tmp/reset-occupations-job.json
+          echo
+          test "$CODE" = "200"
+        env:
+          PROD_NEXTAUTH_URL: ${{ secrets.PROD_NEXTAUTH_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
