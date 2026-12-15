@@ -17,7 +17,10 @@ const ApiDocsMigrationPage: React.FC = () => {
       <Head>
         <title>Migratie API VeiligStallen</title>
       </Head>
-      <ApiDocsNav activeHref="/docs/api/migratie" />
+      <ApiDocsNav
+        activeHref="/docs/api/migratie"
+        helpSpecIds={["fms-api-migrate-v2", "fms-api-migrate-v3", "fms-api", "fms-api-v4"]}
+      />
       <main className="mx-auto max-w-3xl px-4 py-8 text-gray-900 leading-relaxed">
         <h1 className="text-2xl font-semibold">Migratie</h1>
         <p className="mt-4">

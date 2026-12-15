@@ -17,7 +17,7 @@ const ApiDocsOverviewPage: React.FC = () => {
       <Head>
         <title>API-documentatie VeiligStallen</title>
       </Head>
-      <ApiDocsNav activeHref="/docs/api" />
+      <ApiDocsNav activeHref="/docs/api" helpSpecIds={["fms-api-v4", "reporting-api-v4"]} />
       <main className="mx-auto max-w-3xl px-4 py-8 text-gray-900 leading-relaxed">
         <h1 className="text-2xl font-semibold">API-documentatie</h1>
         <p className="mt-4">
