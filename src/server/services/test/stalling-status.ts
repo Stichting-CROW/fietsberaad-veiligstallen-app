@@ -2,7 +2,7 @@ import { prisma } from "~/server/db";
 import { serializeDbDateTime } from "~/utils/datetime-nl";
 
 export const STALLING_STATUS_SCOPE_ALL = "alle stallingen";
-export const FIETSKLUIS_SCOPE_ONE = "alleen deze stalling";
+export const STALLING_STATUS_SCOPE_ONE = "alleen deze stalling";
 
 export type StallingStatusOperatorScope = typeof STALLING_STATUS_SCOPE_ALL | typeof STALLING_STATUS_SCOPE_ONE;
 
