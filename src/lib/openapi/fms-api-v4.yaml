@@ -865,7 +865,7 @@ paths:
       description: >
         data.bikes wordt opgeslagen als controlemoment en maakt geen transacties.
         Afwijkingen gaan mee in data.managedtransactions (maximaal 2500).
-        data.occupation wordt opgeslagen met de inlognaam als bron en zet het schermgetal.
+        data.occupation wordt opgeslagen met de inlognaam als bron. Het schermgetal verandert alleen als die inlognaam de gekozen bron bezettingsdata is.
         Het antwoord bevat opentransactionids: de externaltransactionid's van bezoeken
         die in deze sectie nog open staan, inclusief berichten die al in de wachtrij
         staan en nog niet verwerkt zijn. VeiligStallen sluit die bezoeken niet.
