@@ -88,7 +88,10 @@ const FmsSwaggerDocs: React.FC<FmsSwaggerDocsProps> = ({ specUrl }) => {
 
   return (
     <div className="swagger-docs-container">
-      <ApiDocsNav activeHref={ACTIVE_BY_SPEC[specUrl]}>
+      <ApiDocsNav
+        activeHref={ACTIVE_BY_SPEC[specUrl]}
+        helpSpecIds={[specUrl.replace(/^\/api\/openapi\//, "")]}
+      >
         {hasMarkdown && (
           <>
             <span className="text-gray-300">|</span>
