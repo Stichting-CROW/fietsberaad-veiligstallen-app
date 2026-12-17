@@ -13,6 +13,7 @@ import {
   stallingStatus,
 } from "./status-rules";
 import { rejectedCallEntry } from "../fms/fms-rejected-call-log";
+import { verloopWindow } from "../../../types/stallingstatus";
 
 const none = { queueErrors: 0, queueWaiting: 0, openWithoutExternalId: 0, occupationMismatch: 0 };
 
@@ -81,10 +82,20 @@ test("delay stats in seconds", () => {
   assert.deepEqual(delayStats([]), { count: 0, medianSec: null, p95Sec: null, maxSec: null });
 });
 
+test("verloop window accepts 4, 12, 24 and 72 hours", () => {
+  assert.equal(verloopWindow("4"), 4);
+  assert.equal(verloopWindow("12"), 12);
+  assert.equal(verloopWindow(72), 72);
+  assert.equal(verloopWindow("48"), 24);
+  assert.equal(verloopWindow(undefined), 24);
+});
+
 test("hour starts end with the current Amsterdam hour", () => {
   const now = new Date("2026-12-14T10:42:00Z"); // 11:42 in Amsterdam
   const starts = hourStarts(now);
   assert.equal(starts.length, 24);
+  assert.equal(hourStarts(now, 4).length, 4);
+  assert.equal(hourStarts(now, 72).length, 72);
   assert.equal(starts[23]!.toISOString(), "2026-12-14T10:00:00.000Z");
   assert.equal(starts[0]!.toISOString(), "2026-12-13T11:00:00.000Z");
 });

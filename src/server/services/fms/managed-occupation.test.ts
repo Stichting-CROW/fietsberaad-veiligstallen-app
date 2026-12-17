@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isFmsOccupationSource,
   managedOccupationDeltas,
   managedPayloadHasCheckout,
   managedVisitFromPayload,
@@ -89,6 +90,15 @@ test("visit state from a transacties row", () => {
     managedVisitFromTransactie({ SectieID: "A", SectieID_uit: null, Date_checkout: new Date() }),
     closed("A")
   );
+});
+
+test("FMS occupation source ignores case and surrounding spaces", () => {
+  assert.equal(isFmsOccupationSource("FMS"), true);
+  assert.equal(isFmsOccupationSource("fms"), true);
+  assert.equal(isFmsOccupationSource(" FMS "), true);
+  assert.equal(isFmsOccupationSource("Lumiguide"), false);
+  assert.equal(isFmsOccupationSource(""), false);
+  assert.equal(isFmsOccupationSource(null), false);
 });
 
 test("payload checkout fields", () => {

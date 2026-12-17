@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { Tab, Tabs } from "@mui/material";
@@ -8,7 +8,7 @@ import { LoadingSpinner } from "../common/LoadingSpinner";
 import { Button, buttonClassName } from "~/components/common/Button";
 import { PageHeader } from "~/components/common/PageHeader";
 import { Table, type Column } from "~/components/common/Table";
-import type { StallingstatusDetail } from "~/types/stallingstatus";
+import { VERLOOP_WINDOWS, verloopWindow, type StallingstatusDetail, type VerloopWindow } from "~/types/stallingstatus";
 import {
   CHAIN_COLOR,
   ErrorMessage,
@@ -16,8 +16,8 @@ import {
   StatusChip,
   downloadCsv,
   formatAge,
+  formatChartHour,
   formatEuro,
-  formatHour,
   formatSeconds,
   formatWhen,
 } from "./format";
@@ -127,37 +127,71 @@ function ConfigBlock({ detail }: { detail: Detail }) {
   );
 }
 
-function VerloopTab({ detail }: { detail: Detail }) {
-  const { hours, operatorDelay, processingDelay } = detail.verloop;
+function VerloopTab({
+  detail,
+  hours,
+  onHours,
+  loading,
+}: {
+  detail: Detail;
+  hours: VerloopWindow;
+  onHours: (hours: VerloopWindow) => void;
+  loading: boolean;
+}) {
+  const { hours: points, operatorDelay, processingDelay, truncated, rowCap, windowHours } = detail.verloop;
   const series = [
-    { name: "Ontvangen berichten", data: hours.map((h) => h.ontvangen) },
-    { name: "Check-ins", data: hours.map((h) => h.checkins) },
-    { name: "Check-outs", data: hours.map((h) => h.checkouts) },
-    { name: "Opwaarderingen", data: hours.map((h) => h.opwaarderingen) },
-    { name: "Fietskoppelingen", data: hours.map((h) => h.koppelingen) },
-    { name: "Check-ins + check-outs vorige week", data: hours.map((h) => h.vorigeWeek) },
+    { name: "Ontvangen berichten", data: points.map((h) => h.ontvangen) },
+    { name: "Check-ins", data: points.map((h) => h.checkins) },
+    { name: "Check-outs", data: points.map((h) => h.checkouts) },
+    { name: "Opwaarderingen", data: points.map((h) => h.opwaarderingen) },
+    { name: "Fietskoppelingen", data: points.map((h) => h.koppelingen) },
   ];
   const options = {
     chart: { id: "stallingstatus-verloop", toolbar: { show: false }, animations: { enabled: false } },
-    xaxis: { categories: hours.map((h) => formatHour(h.hourStart)) },
+    xaxis: {
+      categories: points.map((h) => formatChartHour(h.hourStart, windowHours)),
+      labels: { rotate: windowHours > 24 ? -45 : 0, hideOverlappingLabels: true },
+    },
     yaxis: { min: 0, forceNiceScale: true, labels: { formatter: (v: number) => String(Math.round(v)) } },
-    stroke: { width: [2, 2, 2, 2, 2, 2], dashArray: [0, 0, 0, 0, 0, 6], curve: "straight" },
-    colors: ["#0369a1", "#15803d", "#b45309", "#7c3aed", "#db2777", "#9ca3af"],
+    stroke: { width: [2, 2, 2, 2, 2], curve: "straight" },
+    colors: ["#0369a1", "#15803d", "#b45309", "#7c3aed", "#db2777"],
     legend: { position: "top" },
     tooltip: { shared: true },
   };
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-gray-500">
-        Afgelopen 24 uur per uur. Open vandaag: {detail.config.openingstijdenVandaag}. De grijze stippellijn is hetzelfde
-        uur een week eerder.
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm text-gray-700" htmlFor="stallingstatus-window">
+          Periode
+          <select
+            id="stallingstatus-window"
+            className="rounded border border-gray-300 bg-white px-2 py-1"
+            value={hours}
+            disabled={loading}
+            onChange={(event) => onHours(verloopWindow(event.target.value))}
+          >
+            {VERLOOP_WINDOWS.map((value) => (
+              <option key={value} value={value}>
+                Laatste {value} uur
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-sm text-gray-500">
+          Per uur. Open vandaag: {detail.config.openingstijdenVandaag}.{loading ? " Laden…" : ""}
+        </p>
+      </div>
+      {truncated.length > 0 && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Afgekapt op {rowCap.toLocaleString("nl-NL")} rijen: {truncated.join(", ")}. De oudste uren in deze periode ontbreken.
+        </p>
+      )}
       <div className={cardClassName}>
         <Chart type="line" options={options} series={series} height={320} />
       </div>
       <div className="flex flex-wrap gap-8">
         <div>
-          <SectionTitle note="Ontvangen min tijdstip van de gebeurtenis, berichten van de afgelopen 24 uur.">
+          <SectionTitle note={`Ontvangen min tijdstip van de gebeurtenis, berichten van de afgelopen ${windowHours} uur.`}>
             Vertraging bij de exploitant
           </SectionTitle>
           <Facts
@@ -171,7 +205,7 @@ function VerloopTab({ detail }: { detail: Detail }) {
           />
         </div>
         <div>
-          <SectionTitle note="Verwerkt min ontvangen, berichten van de afgelopen 24 uur.">
+          <SectionTitle note={`Verwerkt min ontvangen, berichten van de afgelopen ${windowHours} uur.`}>
             Verwerking in de wachtrij
           </SectionTitle>
           <Facts
@@ -249,8 +283,11 @@ function TransactiesTab({ detail }: { detail: Detail }) {
           items={[
             ["Open bezoeken", t.checks.openVisits],
             ["Oudste open check-in", formatWhen(t.checks.oldestOpenCheckin)],
-            ["Opnieuw verstuurde transacties (24 uur)", t.checks.resentIds > 0 ? `${t.checks.resentIds} (max ${t.checks.maxPosts}× hetzelfde id)` : "0"],
-            ["Eerste bericht was al een check-out (24 uur)", t.checks.checkoutWithoutCheckin],
+            [
+              `Opnieuw verstuurde transacties (${detail.verloop.windowHours} uur)`,
+              t.checks.resentIds > 0 ? `${t.checks.resentIds} (max ${t.checks.maxPosts}× hetzelfde id)` : "0",
+            ],
+            [`Eerste bericht was al een check-out (${detail.verloop.windowHours} uur)`, t.checks.checkoutWithoutCheckin],
           ]}
         />
       </div>
@@ -421,25 +458,32 @@ const StallingstatusDetailComponent: React.FC<{ stallingsId: string }> = ({ stal
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState(0);
+  const [hours, setHours] = useState<VerloopWindow>(24);
+  const requestRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (windowHours: VerloopWindow) => {
+    const request = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/protected/operator-dashboard/${encodeURIComponent(stallingsId)}`);
+      const response = await fetch(
+        `/api/protected/operator-dashboard/${encodeURIComponent(stallingsId)}?hours=${windowHours}`,
+      );
       const body = await response.json();
       if (!response.ok) throw new Error((body as { error?: string }).error ?? response.statusText);
+      if (request !== requestRef.current) return;
       setDetail(body as Detail);
     } catch (e) {
+      if (request !== requestRef.current) return;
       setError(e instanceof Error ? e.message : "Onbekende fout");
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   }, [stallingsId]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load(hours);
+  }, [load, hours]);
 
   const canEdit = !!detail?.stalling.siteId && detail.stalling.siteId === session?.user?.activeContactId;
 
@@ -475,7 +519,7 @@ const StallingstatusDetailComponent: React.FC<{ stallingsId: string }> = ({ stal
                     Stalling bewerken
                   </Link>
                 )}
-                <Button variant="secondary" icon={FiRefreshCw} onClick={() => void load()} disabled={loading}>
+                <Button variant="secondary" icon={FiRefreshCw} onClick={() => void load(hours)} disabled={loading}>
                   Vernieuwen
                 </Button>
               </>
@@ -492,7 +536,7 @@ const StallingstatusDetailComponent: React.FC<{ stallingsId: string }> = ({ stal
               ))}
             </Tabs>
             <div>
-              {tab === 0 && <VerloopTab detail={detail} />}
+              {tab === 0 && <VerloopTab detail={detail} hours={hours} onHours={setHours} loading={loading} />}
               {tab === 1 && <FoutenTab detail={detail} />}
               {tab === 2 && <AfgewezenTab detail={detail} />}
               {tab === 3 && <TransactiesTab detail={detail} />}

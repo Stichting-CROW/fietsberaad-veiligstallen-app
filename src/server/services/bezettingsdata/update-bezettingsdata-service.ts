@@ -13,6 +13,30 @@ import { prisma } from "~/server/db";
 const INTERVAL_MINUTES = 15;
 const SOURCE_FMS = "FMS";
 
+export type FmsHistorySection = { sectionID: string; bikeparkID: string };
+
+/**
+ * Sections that get an FMS chart series. ColdFusion unions sections with a
+ * check-in in the period and sections that already have FMS history in the
+ * period. BronBezettingsdata is not a filter: a stalling set to Lumiguide
+ * still gets an FMS series when it has transactions.
+ */
+export function fmsHistorySections(
+  sectionsWithCheckins: readonly FmsHistorySection[],
+  sectionsWithFmsHistory: readonly FmsHistorySection[]
+): FmsHistorySection[] {
+  const byKey = new Map<string, FmsHistorySection>();
+  for (const row of [...sectionsWithCheckins, ...sectionsWithFmsHistory]) {
+    const sectionID = row.sectionID.trim();
+    const bikeparkID = row.bikeparkID.trim();
+    if (!sectionID || !bikeparkID) continue;
+    byKey.set(`${bikeparkID}\0${sectionID}`, { sectionID, bikeparkID });
+  }
+  return [...byKey.values()].sort(
+    (a, b) => a.bikeparkID.localeCompare(b.bikeparkID) || a.sectionID.localeCompare(b.sectionID)
+  );
+}
+
 export interface UpdateBezettingsdataParams {
   dateStart?: Date;
   dateEnd?: Date;
@@ -180,29 +204,49 @@ async function processFmsPath(
   const dateStart = params.dateStart ?? new Date(dateEnd.getTime() - 30 * 24 * 60 * 60 * 1000);
 
   const startStr = dateStart.toISOString().slice(0, 19).replace("T", " ");
-  const endStr = dateEnd.toISOString().slice(0, 19).replace("T", " ");
 
-  const sections = await prisma.fietsenstalling_sectie.findMany({
+  const allowedParks = params.siteID
+    ? (
+        await prisma.fietsenstallingen.findMany({
+          where: { SiteID: params.siteID },
+          select: { StallingsID: true },
+        })
+      )
+        .map((park) => park.StallingsID)
+        .filter((id): id is string => !!id)
+    : null;
+
+  const checkinRows = await prisma.transacties.findMany({
     where: {
-      isactief: true,
-      externalId: { not: null },
-      fietsenstalling: {
-        BronBezettingsdata: SOURCE_FMS,
-        ...(params.siteID ? { SiteID: params.siteID } : {}),
-      },
+      Date_checkin: { gte: dateStart, lt: dateEnd },
+      SectieID: { not: null },
+      ...(allowedParks ? { FietsenstallingID: { in: allowedParks } } : {}),
     },
-    select: {
-      externalId: true,
-      fietsenstalling: { select: { StallingsID: true } },
+    distinct: ["SectieID", "FietsenstallingID"],
+    select: { SectieID: true, FietsenstallingID: true },
+  });
+  const historyRows = await prisma.bezettingsdata.findMany({
+    where: {
+      source: SOURCE_FMS,
+      timestamp: { gte: dateStart, lt: dateEnd },
+      sectionID: { not: null },
+      bikeparkID: { not: null },
+      ...(allowedParks ? { bikeparkID: { in: allowedParks } } : {}),
     },
+    distinct: ["sectionID", "bikeparkID"],
+    select: { sectionID: true, bikeparkID: true },
   });
 
-  const validSections = sections.filter(
-    (s) => s.externalId && s.fietsenstalling?.StallingsID
-  ) as Array<{
-    externalId: string;
-    fietsenstalling: { StallingsID: string };
-  }>;
+  const validSections = fmsHistorySections(
+    checkinRows.flatMap((row) =>
+      row.SectieID && row.FietsenstallingID
+        ? [{ sectionID: row.SectieID, bikeparkID: row.FietsenstallingID }]
+        : []
+    ),
+    historyRows.flatMap((row) =>
+      row.sectionID && row.bikeparkID ? [{ sectionID: row.sectionID, bikeparkID: row.bikeparkID }] : []
+    )
+  );
 
   if (validSections.length === 0) {
     return { rows: 0, sectionsProcessed: 0 };
@@ -212,8 +256,8 @@ async function processFmsPath(
   let totalRows = 0;
 
   for (const section of validSections) {
-    const sectionID = section.externalId!;
-    const bikeparkID = section.fietsenstalling.StallingsID;
+    const sectionID = section.sectionID;
+    const bikeparkID = section.bikeparkID;
 
     for (const ts of timestamps) {
       const tsNext = new Date(ts.getTime() + INTERVAL_MINUTES * 60 * 1000);
@@ -294,7 +338,7 @@ async function processFmsPath(
     }
   }
 
-  await fillNullCapacityFromSection(validSections.map((section) => section.externalId));
+  await fillNullCapacityFromSection(validSections.map((section) => section.sectionID));
 
   return { rows: totalRows, sectionsProcessed: validSections.length };
 }

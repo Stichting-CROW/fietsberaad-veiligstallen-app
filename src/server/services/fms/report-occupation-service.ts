@@ -1,10 +1,10 @@
 /**
  * reportOccupationData / reportJsonOccupationData service.
  * Writes reported occupation data to new_bezettingsdata_tmp (Next.js input
- * queue) with the reporting login as source, and always copies the number onto
- * fietsenstalling_sectie.Bezetting (ColdFusion REST v3 setOccupation).
- * When that login is not the stalling's BronBezettingsdata, a warning goes to
- * webservice_log: for an FMS stalling the report overwrites the +1/−1 count.
+ * queue) with the reporting login as source. The number is copied onto
+ * fietsenstalling_sectie.Bezetting only when the login is the stalling's
+ * BronBezettingsdata (ColdFusion reportOccupationData). A login that is not
+ * the chosen source still fills the history, and a note goes to webservice_log.
  * ColdFusion keeps bezettingsdata_tmp. Next.js rollup copies new_* → bezettingsdata.
  *
  * Write path: docs/analyse-api/fms-write-paths.md.
@@ -37,6 +37,27 @@ export function isChosenOccupationSource(
   source: string
 ): boolean {
   return (bronBezettingsdata ?? "").trim().toLowerCase() === source.trim().toLowerCase();
+}
+
+/** The board number changes only for the chosen source. The history row is separate. */
+export function writesLiveOccupation(
+  bronBezettingsdata: string | null | undefined,
+  login: string
+): boolean {
+  return isChosenOccupationSource(bronBezettingsdata, login);
+}
+
+/** What one occupation report stores. History keeps every login; the board does not. */
+export function occupationReportEffect(
+  bronBezettingsdata: string | null | undefined,
+  login: string
+): { history: boolean; live: boolean; source: string } {
+  const source = login.trim().slice(0, SOURCE_MAX_LENGTH);
+  return {
+    history: source !== "",
+    live: source !== "" && writesLiveOccupation(bronBezettingsdata, source),
+    source,
+  };
 }
 
 /** Round timestamp down to interval start (e.g. 10:07 with interval 15 → 10:00). */
@@ -113,13 +134,13 @@ export async function reportOccupationData(
     update: updateData,
   });
 
-  await prisma.fietsenstalling_sectie.update({
-    where: { sectieId: section.sectieId },
-    data: { Bezetting: payload.occupation },
-  });
-
   const bron = section.fietsenstalling?.BronBezettingsdata ?? null;
-  if (!isChosenOccupationSource(bron, source)) {
+  if (writesLiveOccupation(bron, source)) {
+    await prisma.fietsenstalling_sectie.update({
+      where: { sectieId: section.sectieId },
+      data: { Bezetting: payload.occupation },
+    });
+  } else {
     void warnOccupationSource({ bikeparkID, sectionID, source, bron, occupation: payload.occupation });
   }
 
@@ -167,8 +188,8 @@ async function warnOccupationSource(input: {
     await logFmsCall(
       OCCUPATION_SOURCE_WARNING_METHOD,
       input.bikeparkID,
-      `Bezetting van sectie ${input.sectionID} gezet op ${input.occupation} ${marker} maar de gekozen bron bezettingsdata is ${bron}. Volgende waarschuwing voor deze login en stalling na 24 uur.`,
-      bron.toUpperCase() === "FMS" ? "De telling uit de managed transacties is overschreven." : null
+      `Bezetting van sectie ${input.sectionID} niet gezet: melding ${input.occupation} ${marker} de gekozen bron bezettingsdata is ${bron}. Het getal staat in de historie. Volgende melding voor deze login en stalling na 24 uur.`,
+      null
     );
   } catch (err) {
     console.error("[occupationSourceWarning] Kon waarschuwing niet loggen:", err);
