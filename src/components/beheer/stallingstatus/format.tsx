@@ -27,6 +27,14 @@ export function formatHour(value: string): string {
   return new Date(value).toLocaleTimeString("nl-NL", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 }
 
+/** Hour label. Windows longer than a day also show the date, so 14:00 is not repeated. */
+export function formatChartHour(value: string, windowHours: number): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  if (windowHours <= 24) return formatHour(value);
+  return date.toLocaleString("nl-NL", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
 export function formatEuro(value: number | null | undefined): string {
   if (value == null) return "—";
   return value.toLocaleString("nl-NL", { style: "currency", currency: "EUR" });

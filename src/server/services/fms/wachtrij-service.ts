@@ -6,6 +6,7 @@
 import { prisma } from "~/server/db";
 import { parseApiInstant } from "./api-datetime";
 import {
+  isFmsOccupationSource,
   managedOccupationDeltas,
   managedVisitFromPayload,
   managedVisitFromTransactie,
@@ -240,7 +241,7 @@ export async function addManagedTransactionToWachtrij(
  * Move section occupation by what this queued managed transaction changes in
  * the visit: +1 on the check-in section when a visit opens, −1 on the
  * check-out section when it closes. Only for stallingen whose occupation
- * source is FMS. processQueues leaves Bezetting unchanged.
+ * source is FMS (trimmed, case-insensitive). processQueues leaves Bezetting unchanged.
  *
  * The visit before this message is the newest earlier queue row for the same
  * external id (lower ID), else the transacties row, so a resend of the same
@@ -257,7 +258,7 @@ async function applyManagedOccupation(input: {
     where: { StallingsID: input.bikeparkID },
     select: { BronBezettingsdata: true },
   });
-  if (stalling?.BronBezettingsdata !== "FMS") return;
+  if (!isFmsOccupationSource(stalling?.BronBezettingsdata)) return;
 
   const after = managedVisitFromPayload(input.managed, input.sectionID);
   const before = await managedVisitBefore(input);

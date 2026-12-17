@@ -18,6 +18,7 @@ describe("scheduleDefaults", () => {
     assert.ok(keys.includes("process-queues"));
     assert.ok(!keys.includes("privacy-retention"));
     assert.ok(!keys.includes("info-files"));
+    assert.ok(!keys.includes("reset-occupations"));
   });
 
   it("still lists every schedule", () => {

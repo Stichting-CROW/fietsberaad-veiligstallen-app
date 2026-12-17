@@ -47,6 +47,11 @@ export function managedVisitFromTransactie(row: {
   return { checkinSection, checkoutSection: nonEmpty(row.SectieID_uit) ?? checkinSection };
 }
 
+/** ColdFusion `eq` on BronBezettingsdata: trimmed and case-insensitive. */
+export function isFmsOccupationSource(bron: string | null | undefined): boolean {
+  return (bron ?? "").trim().toLowerCase() === "fms";
+}
+
 /** Change per section external id; sections with a net change of 0 are left out. */
 export function managedOccupationDeltas(
   before: ManagedVisitState | null,

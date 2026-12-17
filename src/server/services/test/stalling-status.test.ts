@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   STALLING_STATUS_SCOPE_ALL,
   STALLING_STATUS_SCOPE_ONE,
+  archiveVisit,
   assembleStallingStatusRows,
   type StallingStatusPermit,
   type StallingStatusStalling,
@@ -106,4 +107,21 @@ test("the later of the live visit and the archive is the last parking transactio
   assert.equal(utrechtRow?.lastFinancial, "2025-12-01 08:00:00");
   assert.equal(utrechtRow?.parkingCount, 3);
   assert.equal(utrechtRow?.activeSubscriptions, 0);
+});
+
+test("archive count adds visits that have no checkout, and a later open check-in stays visible", () => {
+  const checkout = new Date(Date.UTC(2025, 8, 17, 7, 20, 44));
+  const openCheckin = new Date(Date.UTC(2025, 8, 17, 7, 55, 11));
+  const visit = archiveVisit({
+    cachedCount: 10,
+    openCount: 2,
+    latestCheckout: checkout,
+    checkoutRowCheckin: new Date(Date.UTC(2025, 8, 16, 18, 28, 44)),
+    latestOpenCheckin: openCheckin,
+  });
+
+  assert.equal(visit.count, 12);
+  assert.equal(visit.checkout?.toISOString(), checkout.toISOString());
+  assert.equal(visit.checkin?.toISOString(), openCheckin.toISOString());
+  assert.ok(visit.checkin && visit.checkout && visit.checkin > visit.checkout);
 });

@@ -2,7 +2,7 @@ import { prisma } from "~/server/db";
 import { serializeDbDateTime } from "~/utils/datetime-nl";
 
 export const STALLING_STATUS_SCOPE_ALL = "alle stallingen";
-export const FIETSKLUIS_SCOPE_ONE = "alleen deze stalling";
+export const STALLING_STATUS_SCOPE_ONE = "alleen deze stalling";
 
 export type StallingStatusOperatorScope = typeof STALLING_STATUS_SCOPE_ALL | typeof STALLING_STATUS_SCOPE_ONE;
 
@@ -184,6 +184,30 @@ type VisitAggregate = {
   n: bigint | number | string | null;
 };
 
+/**
+ * A live stalling with at least this many visits is read from the Date_checkin
+ * and Date_checkout indexes (newest row for that stalling). Reading every visit
+ * for the date would pull the row, and FietsenstallingID's index does not
+ * contain those dates. Smaller stallingen are few enough to aggregate directly.
+ */
+const LIVE_DATE_INDEX_MIN_COUNT = 5000;
+const ARCHIVE_CHECKOUT_CHUNK = 40;
+
+/** Counts and the latest moment from the archive, without reading transacties_archief row by row. */
+export function archiveVisit(input: {
+  cachedCount: number;
+  openCount: number;
+  latestCheckout: Date | null;
+  checkoutRowCheckin: Date | null;
+  latestOpenCheckin: Date | null;
+}): { count: number; checkin: Date | null; checkout: Date | null } {
+  return {
+    count: input.cachedCount + input.openCount,
+    checkin: latestMoment([input.checkoutRowCheckin, input.latestOpenCheckin]),
+    checkout: input.latestCheckout,
+  };
+}
+
 /** Bound IN list. Placeholders stay in the SQL string so the Next server receives every id. */
 async function queryIn<T>(sql: string, ids: string[]): Promise<T[]> {
   if (ids.length === 0) return [];
@@ -191,32 +215,161 @@ async function queryIn<T>(sql: string, ids: string[]): Promise<T[]> {
   return prisma.$queryRawUnsafe<T[]>(statement, ...ids);
 }
 
-/** One grouped pass. FietsenstallingID is indexed. Values may be the stalling UUID or its StallingsID. */
+async function latestLiveDate(id: string, column: "Date_checkin" | "Date_checkout"): Promise<Date | null> {
+  const rows = await prisma.$queryRawUnsafe<{ at: Date | string | null }[]>(
+    `SELECT ${column} AS at
+     FROM transacties USE INDEX (${column})
+     WHERE FietsenstallingID = ?
+     ORDER BY ${column} DESC
+     LIMIT 1`,
+    id,
+  );
+  return asDbDate(rows[0]?.at ?? null);
+}
+
+/**
+ * Count from the FietsenstallingID index only. The latest check-in and
+ * check-out are separate: a large stalling is one step back along the date
+ * index, which already exists, instead of loading every visit.
+ * Values may be the stalling UUID or its StallingsID.
+ */
 async function loadLiveParking(ids: string[]): Promise<VisitAggregate[]> {
-  return queryIn<VisitAggregate>(
-    `SELECT FietsenstallingID AS stallingKey,
-            MAX(Date_checkin) AS checkin,
-            MAX(Date_checkout) AS checkout,
-            COUNT(*) AS n
-     FROM transacties
+  const counts = await queryIn<{ stallingKey: string; n: bigint | number | string | null }>(
+    `SELECT FietsenstallingID AS stallingKey, COUNT(*) AS n
+     FROM transacties USE INDEX (FietsenstallingID)
      WHERE FietsenstallingID IN (?)
      GROUP BY FietsenstallingID`,
     ids,
   );
+  const large: string[] = [];
+  const small: string[] = [];
+  for (const row of counts) {
+    const n = toCount(row.n);
+    if (n >= LIVE_DATE_INDEX_MIN_COUNT) large.push(row.stallingKey);
+    else if (n > 0) small.push(row.stallingKey);
+  }
+
+  const moments = new Map<string, { checkin: Date | null; checkout: Date | null }>();
+  if (small.length > 0) {
+    const rows = await queryIn<{ stallingKey: string; checkin: Date | string | null; checkout: Date | string | null }>(
+      `SELECT FietsenstallingID AS stallingKey,
+              MAX(Date_checkin) AS checkin,
+              MAX(Date_checkout) AS checkout
+       FROM transacties USE INDEX (FietsenstallingID)
+       WHERE FietsenstallingID IN (?)
+       GROUP BY FietsenstallingID`,
+      small,
+    );
+    for (const row of rows) {
+      moments.set(row.stallingKey, { checkin: asDbDate(row.checkin), checkout: asDbDate(row.checkout) });
+    }
+  }
+  for (const id of large) {
+    const [checkin, checkout] = await Promise.all([
+      latestLiveDate(id, "Date_checkin"),
+      latestLiveDate(id, "Date_checkout"),
+    ]);
+    moments.set(id, { checkin, checkout });
+  }
+
+  return counts.map((row) => {
+    const moment = moments.get(row.stallingKey);
+    return {
+      stallingKey: row.stallingKey,
+      checkin: moment?.checkin ?? null,
+      checkout: moment?.checkout ?? null,
+      n: row.n,
+    };
+  });
 }
 
-/** One grouped pass. locationid is indexed. */
+type ArchiveCheckout = { checkout: Date | null; checkin: Date | null };
+
+/** Newest checkout per stalling. idx_transactionscache_1 starts with (locationid, checkoutdate). */
+async function latestArchiveCheckouts(ids: string[]): Promise<Map<string, ArchiveCheckout>> {
+  const map = new Map<string, ArchiveCheckout>();
+  for (let offset = 0; offset < ids.length; offset += ARCHIVE_CHECKOUT_CHUNK) {
+    const chunk = ids.slice(offset, offset + ARCHIVE_CHECKOUT_CHUNK);
+    const sql = chunk
+      .map(
+        () => `(SELECT locationid AS stallingKey, checkoutdate AS checkout, checkindate AS checkin
+           FROM transacties_archief USE INDEX (idx_transactionscache_1)
+           WHERE locationid = ?
+           ORDER BY checkoutdate DESC
+           LIMIT 1)`,
+      )
+      .join(" UNION ALL ");
+    const rows = await prisma.$queryRawUnsafe<
+      { stallingKey: string; checkout: Date | string | null; checkin: Date | string | null }[]
+    >(sql, ...chunk);
+    for (const row of rows) {
+      const id = row.stallingKey?.trim();
+      if (!id) continue;
+      map.set(id, { checkout: asDbDate(row.checkout), checkin: asDbDate(row.checkin) });
+    }
+  }
+  return map;
+}
+
+/**
+ * Closed visits are already summed per stalling and day in transacties_archief_day_cache
+ * (indexed by location and day). Rows with no checkout are absent from that cache;
+ * the checkoutdate index finds that small set. The displayed moment is the newest
+ * checkout on idx_transactionscache_1, or a later check-in that has no checkout.
+ */
 async function loadArchiveParking(stallingsIds: string[]): Promise<VisitAggregate[]> {
-  return queryIn<VisitAggregate>(
-    `SELECT locationid AS stallingKey,
-            MAX(checkindate) AS checkin,
-            MAX(checkoutdate) AS checkout,
-            COUNT(*) AS n
-     FROM transacties_archief
-     WHERE locationid IN (?)
-     GROUP BY locationid`,
-    stallingsIds,
-  );
+  if (stallingsIds.length === 0) return [];
+  const wanted = new Set(stallingsIds);
+  const [cached, openRows] = await Promise.all([
+    queryIn<{ stallingKey: string; n: bigint | number | string | null }>(
+      `SELECT locationID AS stallingKey, SUM(count_transacties) AS n
+       FROM transacties_archief_day_cache USE INDEX (idx_location_date)
+       WHERE locationID IN (?)
+       GROUP BY locationID`,
+      stallingsIds,
+    ),
+    prisma.$queryRawUnsafe<{ stallingKey: string; n: bigint | number | string | null; checkin: Date | string | null }[]>(
+      `SELECT locationid AS stallingKey, COUNT(*) AS n, MAX(checkindate) AS checkin
+       FROM transacties_archief USE INDEX (checkoutdate)
+       WHERE checkoutdate IS NULL
+       GROUP BY locationid`,
+    ),
+  ]);
+
+  const cachedCount = new Map<string, number>();
+  const openCount = new Map<string, number>();
+  const openCheckin = new Map<string, Date>();
+  for (const row of cached) {
+    const id = row.stallingKey?.trim();
+    if (!id || !wanted.has(id)) continue;
+    cachedCount.set(id, toCount(row.n));
+  }
+  for (const row of openRows) {
+    const id = row.stallingKey?.trim();
+    if (!id || !wanted.has(id)) continue;
+    openCount.set(id, toCount(row.n));
+    const checkin = asDbDate(row.checkin);
+    if (checkin) openCheckin.set(id, checkin);
+  }
+
+  const ids = [...new Set([...cachedCount.keys(), ...openCount.keys()])];
+  const checkouts = await latestArchiveCheckouts(ids);
+  return ids.map((id) => {
+    const checkout = checkouts.get(id);
+    const visit = archiveVisit({
+      cachedCount: cachedCount.get(id) ?? 0,
+      openCount: openCount.get(id) ?? 0,
+      latestCheckout: checkout?.checkout ?? null,
+      checkoutRowCheckin: checkout?.checkin ?? null,
+      latestOpenCheckin: openCheckin.get(id) ?? null,
+    });
+    return {
+      stallingKey: id,
+      checkin: visit.checkin,
+      checkout: visit.checkout,
+      n: visit.count,
+    };
+  });
 }
 
 /**

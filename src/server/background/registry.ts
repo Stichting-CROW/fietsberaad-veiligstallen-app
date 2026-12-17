@@ -150,6 +150,15 @@ export const TASKS: Record<string, TaskDefinition> = {
       return sendAutoReminderEmails(now);
     },
   },
+  "reset-occupations": {
+    label: "Bezetting herberekenen uit open bezoeken",
+    // ColdFusion resetOccupations.cfm still runs (every 12 days). This stays off until that job stops.
+    schedule: { cron: "10 0 * * *", enabledByDefault: never },
+    run: async () => {
+      const { resetOccupations } = await import("~/server/services/fms/reset-occupations");
+      return resetOccupations();
+    },
+  },
   "cleanup-tasks": {
     label: "Achtergrondtaken: oude logregels opruimen",
     schedule: { cron: "45 2 * * *", enabledByDefault: always },
