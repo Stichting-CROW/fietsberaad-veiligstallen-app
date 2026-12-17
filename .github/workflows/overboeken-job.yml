@@ -1,11 +1,9 @@
 name: Overboeken job
 
 on:
-  schedule:
-    # GitHub schedules are UTC. 02:52 and 03:52 cover 04:52 Europe/Amsterdam in summer and winter.
-    - cron: "52 2 * * *"
-    - cron: "52 3 * * *"
   workflow_dispatch:
+  # Beheer → Achtergrondtaken runs this at 04:52 Europe/Amsterdam.
+  # The call books nothing until OVERBOEKEN_CRON_ENABLED=1.
 
 jobs:
   run:

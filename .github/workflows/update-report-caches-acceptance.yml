@@ -1,10 +1,7 @@
 name: Daily cache update (Acceptance)
 
 on:
-  schedule:
-    # Run daily at 03:30 UTC (30 minutes after [production] for safety)
-    - cron: "30 3 * * *"
-  # Allow manual triggering from GitHub Actions UI
+  # Beheer → Achtergrondtaken runs this at 05:30 Europe/Amsterdam.
   workflow_dispatch:
     inputs:
       from_date:

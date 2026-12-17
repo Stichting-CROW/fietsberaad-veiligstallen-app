@@ -1,11 +1,8 @@
 name: NS locations job
 
 on:
-  schedule:
-    # GitHub schedules are UTC. 03:05 and 04:05 cover 05:05 Europe/Amsterdam in winter and summer.
-    - cron: "5 3 * * *"
-    - cron: "5 4 * * *"
   workflow_dispatch:
+  # Beheer → Achtergrondtaken runs this at 05:05 Europe/Amsterdam.
 
 jobs:
   run:

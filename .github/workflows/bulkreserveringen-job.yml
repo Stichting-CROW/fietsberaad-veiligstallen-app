@@ -1,11 +1,8 @@
 name: Bulkreserveringen job
 
 on:
-  schedule:
-    # GitHub schedules are UTC. 02:02 and 03:02 cover 04:02 Europe/Amsterdam in summer and winter.
-    - cron: "2 2 * * *"
-    - cron: "2 3 * * *"
   workflow_dispatch:
+  # Beheer → Achtergrondtaken runs this at 04:02 Europe/Amsterdam.
 
 jobs:
   run:

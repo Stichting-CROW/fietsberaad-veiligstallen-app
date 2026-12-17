@@ -1,9 +1,8 @@
 name: Buurtstallingen jobs
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
+  # Beheer → Achtergrondtaken runs this every 5 minutes.
 
 jobs:
   run:

@@ -1,9 +1,8 @@
 name: Transacties gemeente totaal (displays)
 
 on:
-  schedule:
-    - cron: "15 2 * * *"
   workflow_dispatch:
+  # Beheer → Achtergrondtaken runs this at 04:15 Europe/Amsterdam.
 
 jobs:
   update-totals:

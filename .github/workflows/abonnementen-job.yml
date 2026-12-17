@@ -1,11 +1,8 @@
 name: Abonnementen job
 
 on:
-  schedule:
-    # GitHub schedules are UTC. 01:30 and 02:30 cover 03:30 Europe/Amsterdam in winter and summer.
-    - cron: "30 1 * * *"
-    - cron: "30 2 * * *"
   workflow_dispatch:
+  # Beheer → Achtergrondtaken runs this at 03:30 Europe/Amsterdam.
 
 jobs:
   run:
