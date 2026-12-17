@@ -1,0 +1,52 @@
+name: Background tick
+
+on:
+  schedule:
+    # GitHub's finest schedule is 5 minutes. The in-app timer still ticks every minute while the process is up.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    environment: acceptance
+    steps:
+      - name: Tick the acceptance task pool
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ] || [ -z "${BASE_URL}" ]; then
+            echo "Acceptance tick skipped: URL or token is not configured"
+            exit 1
+          fi
+          CODE=$(curl -sS -o /tmp/tick.json -w "%{http_code}" --max-time 120 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL%/}/api/cron/tick")
+          cat /tmp/tick.json
+          echo
+          test "$CODE" = "200"
+        env:
+          BASE_URL: ${{ vars.ACC_NEXTAUTH_URL }}
+          CRON_SECRET: ${{ secrets.ACC_CRON_SECRET }}
+
+  production:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Tick the production task pool
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ] || [ -z "${BASE_URL}" ]; then
+            echo "Production tick skipped: URL or token is not configured"
+            exit 1
+          fi
+          CODE=$(curl -sS -o /tmp/tick.json -w "%{http_code}" --max-time 120 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL%/}/api/cron/tick")
+          cat /tmp/tick.json
+          echo
+          test "$CODE" = "200"
+        env:
+          BASE_URL: ${{ vars.PROD_NEXTAUTH_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

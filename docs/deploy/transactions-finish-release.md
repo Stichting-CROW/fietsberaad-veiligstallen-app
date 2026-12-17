@@ -154,25 +154,9 @@ Check:
   queues), `TEST_ENV_BOOTSTRAP`, `TEST_DATA_EIGENAAR_BOOTSTRAP`, `PRIVACY_RETENTION_WRITES` (only after the privacy
   rehearsal is signed off), `BUURTSTALLINGEN_ENGINE_SITE_IDS`, `OVERBOEKEN_CRON_ENABLED`.
 
-### 3. Scheduled job workflows
+### 3. Scheduled tasks
 
-These workflows exist on this branch, not on `main`. GitHub runs scheduled workflows from the default branch
-(`main`), so they start calling **production** as soon as the PR is merged:
-
-| Workflow | Schedule | Calls | Effect on production |
-|---|---|---|---|
-| `abonnementen-job.yml` | daily 03:30 NL | `/api/cron/abonnementen` | Expires subscriptions, sends warnings. |
-| `bulkreserveringen-job.yml` | daily | `/api/cron/bulkreserveringen` | Rolls recurring bulk reservations forward. |
-| `buurtstallingen-jobs.yml` | every 5 minutes | buurtstallingen jobs | No-op while `BUURTSTALLINGEN_ENGINE_SITE_IDS` is unset. |
-| `ns-locations-job.yml` | daily | `/api/cron/ns-locations` | NS location sync. |
-| `overboeken-job.yml` | daily | `/api/cron/overboeken` | No-op while `OVERBOEKEN_CRON_ENABLED` is not `1`. |
-| `transacties-gemeente-totaal.yml` | daily | `/api/cron/transacties-gemeente-totaal` | Report totals. |
-| `update-report-caches-production.yml` | daily | cache update | Already on `main`. |
-| `info-files-job.yml`, `privacy-retention.yml` | manual only | | |
-
-Decide per workflow whether production should run it while ColdFusion still does the same job. For the ones that
-must wait, remove the `schedule:` block (keep `workflow_dispatch`) or disable the workflow in GitHub
-(**Actions → workflow → Disable workflow**) before the merge.
+GitHub no longer schedules or starts these jobs. Beheer → Achtergrondtaken is the clock and the manual run. A task stays off until it is switched on there. Switch it on only after the ColdFusion job that does the same work has stopped.
 
 ## Production: the deploy
 

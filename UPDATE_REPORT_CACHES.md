@@ -1,6 +1,6 @@
-# Automated Report Cache Updates via GitHub Actions
+# Report cache updates
 
-This document explains how to automate and schedule report cache updates using GitHub Actions.
+The daily update is the background task **Rapportage-caches bijwerken** on **Beheer → Achtergrondtaken**. A run from a chosen start date is **Database beheer → Rapport caches bijwerken**.
 
 ## Overview
 
@@ -199,7 +199,7 @@ node -e "console.log('vs_' + require('crypto').randomBytes(32).toString('base64u
 1. ✅ Token generated → Copy it
 2. ✅ Add to `.env` file (local) or GitHub Secrets (CI/CD)
 3. ✅ Test the endpoint with the token
-4. ✅ Configure GitHub Actions workflow
+4. ✅ Switch on **Rapportage-caches bijwerken** in Beheer → Achtergrondtaken
 
 ### Step 3: Configure Bearer Token
 
@@ -237,68 +237,17 @@ The bearer token is automatically set in Azure Web App during deployment via the
 
 **Note:** The deployment workflows (`azure-webapps-node-acceptance.yml` and `azure-webapps-node-production.yml`) automatically include this in the `.env` file during deployment using the repository-level secrets `ACC_CACHE_UPDATE_BEARER_TOKEN` and `PROD_CACHE_UPDATE_BEARER_TOKEN` respectively.
 
-### Step 4: Workflow Files
+### Step 4: Schedule and manual run
 
-The workflow files already exist in the project:
+The daily run is the background task **Rapportage-caches bijwerken** on **Beheer → Achtergrondtaken**, at 05:30 Europe/Amsterdam once the task is switched on. Change the time on that screen.
 
-1. **Acceptance**: `.github/workflows/update-report-caches-acceptance.yml`
-2. **Production**: `.github/workflows/update-report-caches-production.yml`
-
-**Key Features:**
-- **Acceptance**: Runs daily at 03:00 UTC
-- **Production**: Runs daily at 03:30 UTC (30 minutes later for safety)
-- Both workflows reference existing GitHub Environments (`acceptance` and `production`) for protection rules
-- Both workflows use repository-level variables and secrets
-- The workflows automatically select the appropriate secret (`ACC_CACHE_UPDATE_BEARER_TOKEN` vs `PROD_CACHE_UPDATE_BEARER_TOKEN`) based on which workflow is running
-- Both workflows can be manually triggered from the GitHub Actions UI with an optional `from_date` parameter
-
-**To customize the schedule**, edit the `cron` expression in the respective workflow file.
-
-### Step 5: Customize the Schedule
-
-The workflows are configured as follows:
-- **Acceptance**: Runs daily at 03:00 UTC
-- **Production**: Runs daily at 03:30 UTC (30 minutes after acceptance)
-
-To change the schedule:
-
-1. Edit the `cron` expression in the workflow file
-2. Use [crontab.guru](https://crontab.guru/) to help create the correct cron expression
-3. Common examples:
-   - `"0 3 * * *"` - Daily at 03:00 UTC
-   - `"0 */6 * * *"` - Every 6 hours
-   - `"0 2 * * 1"` - Every Monday at 02:00 UTC
-
-### Step 6: Manual Triggering
-
-You can also trigger cache updates manually from the UI:
-
-1. Log in as a Fietsberaad super admin
-2. Navigate to **Database beheer** (Database management)
-3. Use the **"Rapport caches bijwerken"** (Update report caches) section
-4. Select a start date and click **"Bijwerken"** (Update)
-
-The UI button uses session-based authentication and works for super admins without needing a bearer token.
-
-### Step 7: Manual API Testing
-
-You can manually trigger the workflow:
-
-1. Go to **Actions** tab in GitHub
-2. Select either:
-   - "Daily cache update (Acceptance)" workflow
-   - "Daily cache update (Production)" workflow
-3. Click **Run workflow**
-4. Optionally specify a `from_date` parameter (ISO format) to update from a specific date (defaults to 30 days ago if not provided)
-5. Select the branch and click **Run workflow**
-
-**Note:** You can run acceptance and production workflows independently, allowing you to test changes in acceptance before running in production.
+A run from a chosen start date is **Database beheer → Rapport caches bijwerken**. Log in as a Fietsberaad super admin, pick the date, and click **Bijwerken**. That uses the session and does not need the bearer token. Acceptance and production each have their own screen.
 
 ## Testing the Setup
 
 ### Test the API Endpoint Manually
 
-Before setting up the GitHub Action, test the endpoint manually:
+To test the endpoint:
 
 ```bash
 # Test with bearer token (for automated calls)
@@ -315,24 +264,9 @@ curl https://your-domain.com/api/protected/database/update-cache
 - With valid bearer token: `200` or `207` with cache update results
 - Without authentication: `401` with error message
 
-### Test the GitHub Action
-
-1. Push the workflow file to your repository
-2. Manually trigger the workflow using `workflow_dispatch`
-3. Check the Actions logs to verify:
-   - The endpoint is called correctly
-   - The response is parsed correctly
-   - The summary is displayed in the step summary
-
 ## Monitoring
 
-### GitHub Actions Logs
-
-- View workflow runs in the **Actions** tab
-- Each run shows:
-  - Success/failure status
-  - Summary text in the step summary
-  - Full response JSON on failure
+The run is in **Beheer → Achtergrondtaken**, including the last result and the log.
 
 ### Application Logs
 
@@ -388,11 +322,9 @@ Check your application logs to monitor cache update operations.
 
 ## Best Practices
 
-1. **Schedule During Off-Peak Hours**: Run cache updates during low-traffic periods (e.g., 03:00 UTC)
-2. **Monitor Regularly**: Check GitHub Actions logs weekly to ensure updates are running successfully
-3. **Set Up Alerts**: Configure GitHub notifications for workflow failures
-4. **Keep URLs Updated**: Update repository-level variables `ACC_NEXTAUTH_URL` and `PROD_NEXTAUTH_URL` if environment URLs change
-5. **Test After Deployments**: After deploying code changes, verify the cache update endpoint still works
+1. **Schedule During Off-Peak Hours**: The default is 05:30 Europe/Amsterdam. Change it on Beheer → Achtergrondtaken.
+2. **Monitor Regularly**: Check the last run on that screen.
+3. **Test After Deployments**: After deploying code changes, run the task once from Beheer.
 
 ## Related Documentation
 
