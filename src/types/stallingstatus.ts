@@ -49,6 +49,15 @@ export type DelayStats = {
   maxSec: number | null;
 };
 
+/** Chart windows on the stalling status detail. 72 is three days. */
+export const VERLOOP_WINDOWS = [4, 12, 24, 72] as const;
+export type VerloopWindow = (typeof VERLOOP_WINDOWS)[number];
+
+export function verloopWindow(value: unknown): VerloopWindow {
+  const n = typeof value === "number" ? value : Number(value);
+  return VERLOOP_WINDOWS.find((hours) => hours === n) ?? 24;
+}
+
 export type HourVolume = {
   hourStart: string;
   ontvangen: number;
@@ -56,7 +65,6 @@ export type HourVolume = {
   checkouts: number;
   opwaarderingen: number;
   koppelingen: number;
-  vorigeWeek: number;
 };
 
 export type ErrorGroup = {
@@ -103,6 +111,10 @@ export type StallingstatusDetail = {
   };
   chain: ChainStep[];
   verloop: {
+    windowHours: VerloopWindow;
+    rowCap: number;
+    /** Series that hit rowCap, so the oldest hours of the window are missing. */
+    truncated: string[];
     hours: HourVolume[];
     operatorDelay: DelayStats & { future: number };
     processingDelay: DelayStats & { waiting: number; oldestWaitingAt: string | null };

@@ -8,6 +8,7 @@ import type {
   ErrorGroup,
   StallingStatusCounts,
   StallingstatusDetail,
+  VerloopWindow,
 } from "~/types/stallingstatus";
 import {
   bikeLinkQueueStats,
@@ -32,6 +33,13 @@ import {
 
 const LIST_LIMIT = 50;
 const ROW_CAP = 200_000;
+const FETCH_LIMIT = ROW_CAP + 1;
+
+/** Newest-first rows. One extra row tells us the window was cut at ROW_CAP. */
+function capNewest<T>(rows: T[]): { rows: T[]; truncated: boolean } {
+  if (rows.length <= ROW_CAP) return { rows, truncated: false };
+  return { rows: rows.slice(0, ROW_CAP), truncated: true };
+}
 const DAY_MS = 86_400_000;
 const DAYS = 30;
 
@@ -119,6 +127,7 @@ async function visitsPerDay(stallingsId: string, since: string) {
 export async function getStallingstatusDetail(
   scope: StallingstatusScope,
   stallingsId: string,
+  windowHours: VerloopWindow = 24,
 ): Promise<StallingstatusDetail | null> {
   const stalling = await prisma.fietsenstallingen.findFirst({
     where: { ...stallingWhereForScope(scope), StallingsID: stallingsId },
@@ -146,10 +155,8 @@ export async function getStallingstatusDetail(
   const days = recentDays(now, DAYS);
   const firstDayStart = moment.tz(days[days.length - 1]!, "YYYY-MM-DD", APP_TZ).toDate();
   const firstDayWall = `${days[days.length - 1]!} 00:00:00`;
-  const starts = hourStarts(now);
+  const starts = hourStarts(now, windowHours);
   const hoursFrom = starts[0]!;
-  const lastWeekFrom = new Date(hoursFrom.getTime() - 7 * DAY_MS);
-  const lastWeekTo = new Date(now.getTime() - 7 * DAY_MS);
   const bikepark = { bikeparkID: id };
 
   const [
@@ -162,12 +169,11 @@ export async function getStallingstatusDetail(
     siteLogin,
     sections,
     tariefregels,
-    managed24h,
-    checkins24h,
-    checkouts24h,
-    lastWeekVisits,
-    payments24h,
-    links24h,
+    managedFetched,
+    checkinsFetched,
+    checkoutsFetched,
+    paymentsFetched,
+    linksFetched,
   ] = await Promise.all([
     managedQueueStats([id], w),
     paymentQueueStats([id], w),
@@ -203,41 +209,34 @@ export async function getStallingstatusDetail(
     }),
     prisma.tariefregels.count({ where: { stallingsID: stalling.ID } }),
     prisma.new_wachtrij_managed_transacties.findMany({
-      where: { ...bikepark, dateCreated: { gte: dayAgo } },
+      where: { ...bikepark, dateCreated: { gte: hoursFrom } },
       select: { ID: true, externalTransactionID: true, payload: true, processed: true, dateCreated: true, processDate: true },
-      orderBy: { ID: "asc" },
-      take: ROW_CAP,
+      orderBy: { ID: "desc" },
+      take: FETCH_LIMIT,
     }),
     prisma.transacties.findMany({
       where: { FietsenstallingID: id, Date_checkin: { gte: instantToDbDateTime(hoursFrom) } },
       select: { Date_checkin: true },
-      take: ROW_CAP,
+      orderBy: { Date_checkin: "desc" },
+      take: FETCH_LIMIT,
     }),
     prisma.transacties.findMany({
       where: { FietsenstallingID: id, Date_checkout: { gte: instantToDbDateTime(hoursFrom) } },
       select: { Date_checkout: true },
-      take: ROW_CAP,
-    }),
-    prisma.transacties.findMany({
-      where: {
-        FietsenstallingID: id,
-        OR: [
-          { Date_checkin: { gte: instantToDbDateTime(lastWeekFrom), lt: instantToDbDateTime(lastWeekTo) } },
-          { Date_checkout: { gte: instantToDbDateTime(lastWeekFrom), lt: instantToDbDateTime(lastWeekTo) } },
-        ],
-      },
-      select: { Date_checkin: true, Date_checkout: true },
-      take: ROW_CAP,
+      orderBy: { Date_checkout: "desc" },
+      take: FETCH_LIMIT,
     }),
     prisma.new_wachtrij_betalingen.findMany({
       where: { ...bikepark, dateCreated: { gte: hoursFrom } },
       select: { dateCreated: true },
-      take: ROW_CAP,
+      orderBy: { dateCreated: "desc" },
+      take: FETCH_LIMIT,
     }),
     prisma.new_wachtrij_pasids.findMany({
       where: { ...bikepark, DateCreated: { gte: hoursFrom } },
       select: { DateCreated: true },
-      take: ROW_CAP,
+      orderBy: { DateCreated: "desc" },
+      take: FETCH_LIMIT,
     }),
   ]);
 
@@ -286,7 +285,26 @@ export async function getStallingstatusDetail(
   };
   const { status, reasons } = stallingStatus({ counts, hasV4Traffic, bronBezettingsdata: stalling.BronBezettingsdata });
 
-  // Verloop
+  const managedCap = capNewest(managedFetched);
+  const checkinCap = capNewest(checkinsFetched);
+  const checkoutCap = capNewest(checkoutsFetched);
+  const paymentCap = capNewest(paymentsFetched);
+  const linkCap = capNewest(linksFetched);
+  const managed24h = managedCap.rows;
+  const checkins24h = checkinCap.rows;
+  const checkouts24h = checkoutCap.rows;
+  const payments24h = paymentCap.rows;
+  const links24h = linkCap.rows;
+  const truncated = [
+    managedCap.truncated ? "Ontvangen berichten" : null,
+    checkinCap.truncated ? "Check-ins" : null,
+    checkoutCap.truncated ? "Check-outs" : null,
+    paymentCap.truncated ? "Opwaarderingen" : null,
+    linkCap.truncated ? "Fietskoppelingen" : null,
+  ].filter((name): name is string => name != null);
+
+  // Newest rows were kept. Walk oldest-first so the first payload per id stays the earliest one we kept.
+  managed24h.reverse();
   const operatorDelays: number[] = [];
   let future = 0;
   const processingDelays: number[] = [];
@@ -307,20 +325,12 @@ export async function getStallingstatusDetail(
     if (!firstPayloadPerId.has(row.externalTransactionID)) firstPayloadPerId.set(row.externalTransactionID, payload);
   }
 
-  const lastWeekInstants = lastWeekVisits.flatMap((v) =>
-    [v.Date_checkin, v.Date_checkout]
-      .filter((d): d is Date => !!d)
-      .map((d) => dbDateTimeToInstant(d))
-      .filter((d) => d >= lastWeekFrom && d < lastWeekTo),
-  );
-  const weekMs = 7 * DAY_MS;
   const series = {
     ontvangen: bucketByHour(starts, managed24h.map((r) => r.dateCreated)),
     checkins: bucketByHour(starts, checkins24h.map((r) => dbDateTimeToInstant(r.Date_checkin))),
     checkouts: bucketByHour(starts, checkouts24h.flatMap((r) => (r.Date_checkout ? [dbDateTimeToInstant(r.Date_checkout)] : []))),
     opwaarderingen: bucketByHour(starts, payments24h.map((r) => r.dateCreated)),
     koppelingen: bucketByHour(starts, links24h.map((r) => r.DateCreated)),
-    vorigeWeek: bucketByHour(starts, lastWeekInstants, weekMs),
   };
 
   const [waitingCount, oldestWaiting] = await Promise.all([
@@ -338,7 +348,7 @@ export async function getStallingstatusDetail(
     .map(([extId]) => extId);
   const seenBefore = candidates.length
     ? await prisma.new_wachtrij_managed_transacties.findMany({
-        where: { ...bikepark, externalTransactionID: { in: candidates }, dateCreated: { lt: dayAgo } },
+        where: { ...bikepark, externalTransactionID: { in: candidates }, dateCreated: { lt: hoursFrom } },
         select: { externalTransactionID: true },
         distinct: ["externalTransactionID"],
       })
@@ -561,7 +571,10 @@ export async function getStallingstatusDetail(
       label: "Ontvangen",
       lastAt: iso(lastReceived),
       state: lastReceived && lastReceived >= dayAgo ? "klaar" : "geen verkeer",
-      detail: lastReceived && lastReceived >= dayAgo ? `${managed24h.length} berichten in 24 uur` : "geen berichten in 24 uur",
+      detail:
+        managed24h.length > 0
+          ? `${managedCap.truncated ? "minstens " : ""}${managed24h.length.toLocaleString("nl-NL")} berichten in ${windowHours} uur`
+          : `geen berichten in ${windowHours} uur`,
     },
     {
       key: "wachtrij",
@@ -634,6 +647,9 @@ export async function getStallingstatusDetail(
     },
     chain,
     verloop: {
+      windowHours,
+      rowCap: ROW_CAP,
+      truncated,
       hours: starts.map((start, i) => ({
         hourStart: start.toISOString(),
         ontvangen: series.ontvangen[i]!,
@@ -641,7 +657,6 @@ export async function getStallingstatusDetail(
         checkouts: series.checkouts[i]!,
         opwaarderingen: series.opwaarderingen[i]!,
         koppelingen: series.koppelingen[i]!,
-        vorigeWeek: series.vorigeWeek[i]!,
       })),
       operatorDelay: { ...delayStats(operatorDelays), future },
       processingDelay: {
