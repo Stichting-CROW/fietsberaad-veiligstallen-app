@@ -46,6 +46,7 @@ jobs:
           SMTP_USER: ${{ secrets.PROD_SMTP_USER }}
           SMTP_PASS: ${{ secrets.PROD_SMTP_PASS }}
           SMTP_FROM: ${{ secrets.PROD_SMTP_FROM }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           touch .env
           echo "NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL" >> .env
@@ -65,10 +66,12 @@ jobs:
           echo "SMTP_USER=$SMTP_USER" >> .env
           echo "SMTP_PASS=$SMTP_PASS" >> .env
           echo "SMTP_FROM=$SMTP_FROM" >> .env
+          echo "CRON_SECRET=$CRON_SECRET" >> .env
           echo "BACKGROUND_INTERNAL_TICK=true" >> .env
 
-      - name: print env file
-        run: cat .env
+      # DATABASE_URL and NEXTAUTH_SECRET are variables, so cat .env would print them unmasked.
+      # - name: print env file
+      #   run: cat .env
 
       - name: npm install, build, and test
         env:
@@ -87,6 +90,7 @@ jobs:
           SMTP_USER: ${{ secrets.PROD_SMTP_USER }}
           SMTP_PASS: ${{ secrets.PROD_SMTP_PASS }}
           SMTP_FROM: ${{ secrets.PROD_SMTP_FROM }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           npm install
           npm run build
