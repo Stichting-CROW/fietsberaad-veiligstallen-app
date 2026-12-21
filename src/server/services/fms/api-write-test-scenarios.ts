@@ -10,6 +10,7 @@ import { processLumiguidePath } from "~/server/services/bezettingsdata/update-be
 import { fetchApiUrl } from "~/server/utils/internal-api-fetch";
 import { parseBasicAuth } from "~/server/services/fms/fms-auth";
 import { addSubscription } from "~/server/services/fms/subscription-service";
+import { instantToDbDateTime } from "~/server/services/fms/api-datetime";
 
 export const API_SYNTHETIC_PREFIX = "WTEST_API_";
 
@@ -100,10 +101,25 @@ export function occupationSourceForRun(ctx: ApiWriteTestContext): string {
   return (parseBasicAuth(ctx.authHeader)?.username ?? "").slice(0, 25);
 }
 
-/** reportOccupationData stores the timestamp rounded down to the interval start. */
-export function occupationTimestamp(date: Date, intervalMinutes: number): Date {
-  const intervalMs = intervalMinutes * 60 * 1000;
-  return new Date(Math.floor(date.getTime() / intervalMs) * intervalMs);
+/** Snapshot stored in new_bezettingsdata_tmp: Amsterdam wall clock of the reported instant. */
+export function occupationSnapshotTimestamp(date: Date): Date {
+  return instantToDbDateTime(date);
+}
+
+/** History row after rollup: end of the 15-minute quarter that contains the snapshot. */
+export function occupationHistoryTimestamp(date: Date): Date {
+  const snapshot = occupationSnapshotTimestamp(date);
+  const start = new Date(
+    Date.UTC(
+      snapshot.getUTCFullYear(),
+      snapshot.getUTCMonth(),
+      snapshot.getUTCDate(),
+      snapshot.getUTCHours(),
+      Math.floor(snapshot.getUTCMinutes() / 15) * 15,
+      0
+    )
+  );
+  return new Date(start.getTime() + 15 * 60 * 1000);
 }
 
 export function v4LocationPath(ctx: ApiWriteTestContext, extra = ""): string {
@@ -135,7 +151,7 @@ export const API_WRITE_SCENARIOS: ApiWriteScenario[] = [
         ctx,
         "POST",
         v4LocationPath(ctx, `/idcodes/0/${encodeURIComponent(ctx.pass("bike"))}/bike`),
-        { bikeid: `BC_${ctx.runId}`, biketypeid: 1 }
+        { bikeid: `BC_${ctx.runId}`, biketypeid: 1, transactiondate: ctx.baseTime.toISOString() }
       );
       if (!res.ok) throw new Error(`saveBike failed: ${JSON.stringify(res.body)}`);
     },
@@ -591,7 +607,7 @@ export const API_WRITE_SCENARIOS: ApiWriteScenario[] = [
           bikeparkID: ctx.bikeparkID,
           sectionID: ctx.sectionID,
           source: occupationSourceForRun(ctx),
-          timestamp: occupationTimestamp(ctx.baseTime, 15),
+          timestamp: occupationHistoryTimestamp(ctx.baseTime),
         },
         orderBy: { ID: "desc" },
       });
@@ -609,10 +625,17 @@ export const API_WRITE_SCENARIOS: ApiWriteScenario[] = [
         bikeparkID: ctx.bikeparkID,
         sectionID: ctx.sectionID,
         source: occupationSourceForRun(ctx),
-        timestamp: occupationTimestamp(ctx.baseTime, 15),
+        timestamp: occupationHistoryTimestamp(ctx.baseTime),
       };
       await prisma.bezettingsdata.deleteMany({ where });
-      await prisma.new_bezettingsdata_tmp.deleteMany({ where });
+      await prisma.new_bezettingsdata_tmp.deleteMany({
+        where: {
+          bikeparkID: ctx.bikeparkID,
+          sectionID: ctx.sectionID,
+          source: occupationSourceForRun(ctx),
+          timestamp: occupationSnapshotTimestamp(ctx.baseTime),
+        },
+      });
     },
   },
   {

@@ -28,6 +28,14 @@ export function parseApiInstantOrNow(value: unknown): Date {
   return parseApiInstant(value);
 }
 
+/** Bike registration and balance top-up require the client's own timestamp. */
+export function parseRequiredApiInstant(value: unknown): Date {
+  if (value == null || String(value).trim() === "") {
+    throw new Error("transactiondate is verplicht");
+  }
+  return parseApiInstant(value);
+}
+
 /** Amsterdam wall-clock digits, stored as the UTC components Prisma writes to DATETIME. */
 export function instantToDbDateTime(instant: Date): Date {
   const wall = moment(instant).tz(APP_TZ);

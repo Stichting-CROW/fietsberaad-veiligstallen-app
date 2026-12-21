@@ -39,7 +39,7 @@ Simulation Process and cron `/api/cron/process-queues` always run Next.js `proce
 | v4 call | Input | After `processQueues()` / rollup |
 |---|---|---|
 | `POST …/managedtransactions` | `new_wachtrij_managed_transacties` | `transacties` upsert on `FietsenstallingID` + `ExternalTransactionID`. A payload with `checkoutdate` also writes `transacties_archief` with the same `transacties.ID` (`source=fms-v4-managed`). Open visits do not write archief. |
-| `POST …/occupation` (and occupation+sync) | `new_bezettingsdata_tmp`; also sets `fietsenstalling_sectie.Bezetting` to the reported value | rollup → `bezettingsdata` |
+| `POST …/occupation` (and occupation+sync) | snapshot in `new_bezettingsdata_tmp`; also sets `fietsenstalling_sectie.Bezetting` to the reported value | rollup → 15-minute `bezettingsdata` |
 | `POST …` bike / pas | `new_wachtrij_pasids` | `accounts_pasids` / `accounts` |
 | `POST …` saldo | `new_wachtrij_betalingen` | `financialtransactions` / `accounts` |
 | `POST …/subscriptions/{id}` (subscribe) | (none — direct write) | `abonnementen`, `accounts_pasids` |

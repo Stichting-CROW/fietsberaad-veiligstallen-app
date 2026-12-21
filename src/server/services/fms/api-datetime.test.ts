@@ -6,6 +6,7 @@ import {
   formatApiOffset,
   instantToDbDateTime,
   parseApiInstant,
+  parseRequiredApiInstant,
 } from "./api-datetime";
 import { applyManagedCheckoutDefaults, validateManagedTransaction } from "../queue/managed-transaction-service";
 
@@ -48,6 +49,15 @@ test("the autumn overlap keeps both instants as the same clock and a 60 minute d
     checkouttype: "user",
   });
   assert.equal(managed.stallingsduur, 60);
+});
+
+test("a missing transactiondate is rejected", () => {
+  assert.throws(() => parseRequiredApiInstant(undefined), /verplicht/);
+  assert.throws(() => parseRequiredApiInstant(""), /verplicht/);
+  assert.equal(
+    parseRequiredApiInstant("2026-08-24T08:00:00Z").toISOString(),
+    "2026-08-24T08:00:00.000Z"
+  );
 });
 
 test("a timestamp without a zone is rejected", () => {

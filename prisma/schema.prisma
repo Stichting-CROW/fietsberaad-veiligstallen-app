@@ -861,12 +861,14 @@ model financialtransactions {
   sectionID           String?   @db.VarChar(13)
   placeID             BigInt?
   transactionID       Int?
+  /// VIRTUAL IFNULL(transactionID, 0). Prisma db push cannot create a generated column; docker repairs it after push. @ignore keeps the client from writing it.
+  transactionKey      Int?      @ignore
   subscriptiontypeID  Int?
   subscriptionID      Int?
   reservationID       Int?
   dateCreated         DateTime  @default(now()) @db.Timestamp(0)
 
-  @@unique([accountID, transactionDate, amount, status, code, bikeparkID], map: "accountID_2")
+  @@unique([accountID, transactionDate, amount, status, code, bikeparkID, transactionKey], map: "accountID_2_visit")
   @@index([accountID], map: "accountID")
   @@index([code], map: "code")
   @@index([mollieTransactionID], map: "mollieTransactionID")

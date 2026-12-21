@@ -16,6 +16,7 @@ import {
 import { assertFmsWriteApiEnabled, isPassHistoryEnabled } from "~/server/services/fms/fms-write-policy";
 import { parseFieldsQuery } from "~/server/services/fms/fms-v3-fields";
 import { parseApiInstant } from "~/server/services/fms/api-datetime";
+import { fmsWriteErrorMessage, RejectedItemsError } from "~/server/services/fms/rejected-items";
 
 function setCors(res: NextApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -405,6 +406,16 @@ async function handleWrite(
       return;
     }
 
+    // POST …/locations/{id}/occupation — occupation number for every section of this stalling
+    if (path[3] === "occupation" && !path[4]) {
+      if (method !== "POST") return methodNotAllowed(res, method);
+      if (!(await requireV3Auth(req, res, locationid, "operator,dataprovider.type2"))) return;
+      const login = parseBasicAuth(req.headers.authorization)?.username ?? "";
+      const result = await v3Write.reportLocationOccupationV3(locationid, body, login);
+      res.status(200).json(result);
+      return;
+    }
+
     if (path[3] !== "sections" || !path[4]) {
       res.status(404).json({ message: "Not found" });
       return;
@@ -595,9 +606,13 @@ async function handleWrite(
 
     res.status(404).json({ message: "Not found" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Internal error";
+    const message = fmsWriteErrorMessage(err);
     console.error("FMS citycodes write error:", err);
-    res.status(400).json({ message, status: 0 });
+    res.status(400).json(
+      err instanceof RejectedItemsError
+        ? { message, status: 0, rejected: err.rejected }
+        : { message, status: 0 }
+    );
   }
 }
 

@@ -72,6 +72,16 @@ Migratieoverzicht: `{basis-URL}/test/fms-api-docs-migrate-v2` en `…/fms-api-do
 
 Een gescande penning koppel je met `POST …/locations/{locationid}/subscriptions/link` en body `{ "barcode", "idcode" }`. `barcode` is de penning, `idcode` de sleutelhanger. Staat die barcode op een abonnement van deze stalling, dan koppelt de API de sleutelhanger daaraan en geeft `subscriptionid` terug. Bestaat de barcode niet, dan geldt de scan als tijdelijke pas en loopt koppelpas. `idtype` is het type van de sleutelhanger en staat standaard op `0`. `GET …/subscriptions` geeft geen `subscriptionid`. Een id dat je al hebt, stuur je nog naar `POST …/subscriptions/{subscriptionid}`.
 
+## Fiets koppelen en saldo opwaarderen
+
+`POST …/idcodes/{idtype}/{idcode}/bike` koppelt een fiets aan een pas. Body: `{ "bikeid", "biketypeid", "transactiondate" }`. `bikeid` is de fietsbarcode. `transactiondate` is verplicht: het tijdstip van de registratie, met `Z` of een offset. Zonder dat veld geeft de API 400.
+
+Een fietsregistratie is dezelfde aanroep bij dezelfde stalling, pas, fietsbarcode en `transactiondate` op de seconde. `transactiondate` zelf is niet uniek. Opnieuw sturen van dezelfde registratie, ook tegelijk, geeft OK met hetzelfde wachtrij-id. Een andere fiets op dezelfde pas in dezelfde seconde is een aparte registratie. Een herhaling in een latere seconde is een nieuwe registratie; de pas houdt dezelfde barcode.
+
+`POST …/idcodes/{idtype}/{idcode}/balance` waardeert het saldo op. Body: `{ "amount", "paymenttypeid", "transactiondate" }`. `amount` en `transactiondate` zijn verplicht. `transactiondate` is het tijdstip van de opwaardering, met `Z` of een offset. Zonder dat veld geeft de API 400. `paymenttypeid` is `1` voor een betaling en `2` voor een kwijtschelding. Standaard `1`.
+
+Een opwaardering is dezelfde betaling bij dezelfde stalling, pas, `transactiondate` op de seconde, betaaltype en bedrag. Opnieuw sturen, ook tegelijk, geeft OK met hetzelfde wachtrij-id en verhoogt het saldo één keer. Een ander tijdstip, bedrag of betaaltype is een nieuwe opwaardering. Stuur bij een herhaling hetzelfde `transactiondate` mee.
+
 ## Check-in / check-out
 
 `POST /api/fms/v4/citycodes/9933/locations/9933_001/sections/9933_001_1/managedtransactions`

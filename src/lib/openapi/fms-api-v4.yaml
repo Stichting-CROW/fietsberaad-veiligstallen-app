@@ -30,7 +30,7 @@ info:
 
     - **Beschermde velden**: alleen zichtbaar met het `operator`-permit. Zonder permit krijgt u een uitgeklede weergave (geen foutmelding).
     - **Gevoelige reads** (saldi, abonnementen, fietsen): vereisen het `operator`-permit.
-    - **Schrijfacties** (POST/PUT/DELETE): vereisen het `operator`-permit. Uitzonderingen: `managedtransactions` en `occupation` met `bikes` of `managedtransactions` accepteren `operator`, `dataprovider.type1` en `dataprovider.type2`. Het bezettingsgetal (`occupation`), abonnementen toevoegen of koppelen, saldo opwaarderen en fiets koppelen vereisen `operator` of `dataprovider.type2`. Koppelpas vereist `operator`.
+    - **Schrijfacties** (POST/PUT/DELETE): vereisen het `operator`-permit. Uitzonderingen: `managedtransactions` en `occupation` met `bikes` of `managedtransactions` accepteren `operator`, `dataprovider.type1` en `dataprovider.type2`. Het bezettingsgetal (`occupation`), abonnementen toevoegen of koppelen, saldo opwaarderen en fiets koppelen vereisen `operator` of `dataprovider.type2`. Alle secties van een stalling in één keer: `POST /v4/citycodes/{citycode}/locations/{locationid}/occupation`, met hetzelfde recht als het bezettingsgetal. Koppelpas vereist `operator`.
     - **`bikeupdates`**: `operator` of `dataprovider.type1`.
 
     Stallingstransacties worden uitsluitend via `managedtransactions` aangeleverd. Legacy in/out (`transactions`), `completedtransactions`, fietskluizen-writes, `isAllowedToUse` en koppelpas op plek-niveau geven HTTP 410.
@@ -301,6 +301,7 @@ paths:
   /v4/citycodes/{citycode}/locations/{locationid}/idcodes/{idtype}/{idcode}/balance:
     post:
       summary: Saldo opwaarderen
+      description: 'Zelfde stalling, pas, `transactiondate` op de seconde, betaaltype en bedrag is dezelfde opwaardering. Opnieuw sturen, ook tegelijk, geeft OK met hetzelfde wachtrij-id en verhoogt het saldo één keer. Een ander tijdstip, bedrag of betaaltype is een nieuwe opwaardering. `transactiondate` is verplicht. Stuur bij een herhaling hetzelfde tijdstip mee.'
       tags:
       - FMS
       parameters:
@@ -319,6 +320,7 @@ paths:
               type: object
               required:
               - amount
+              - transactiondate
               properties:
                 amount:
                   type: number
@@ -327,7 +329,7 @@ paths:
                 transactiondate:
                   type: string
                   format: date-time
-                  description: Tijdstip van de opwaardering. Verplicht een Z of een offset ±UU:MM. Weggelaten betekent nu.
+                  description: Tijdstip van de opwaardering. Verplicht, met een Z of een offset ±UU:MM.
       responses:
         '200':
           description: In wachtrij gezet
@@ -772,6 +774,7 @@ paths:
   /v4/citycodes/{citycode}/locations/{locationid}/idcodes/{idtype}/{idcode}/bike:
     post:
       summary: Fiets koppelen aan pas
+      description: 'Zelfde stalling, pas, fietsbarcode en `transactiondate` op de seconde is dezelfde registratie. `transactiondate` zelf is niet uniek, maar wel verplicht. Opnieuw sturen, ook tegelijk, geeft OK met hetzelfde wachtrij-id. Een andere fiets op dezelfde pas in dezelfde seconde is een aparte registratie.'
       tags:
       - FMS
       parameters:
@@ -790,11 +793,16 @@ paths:
               type: object
               required:
               - bikeid
+              - transactiondate
               properties:
                 bikeid:
                   type: string
                 biketypeid:
                   type: integer
+                transactiondate:
+                  type: string
+                  format: date-time
+                  description: Tijdstip van de registratie. Verplicht, met een Z of een offset ±UU:MM.
       responses:
         '200':
           description: Resultaat
@@ -859,13 +867,59 @@ paths:
           $ref: '#/components/responses/V4Unauthorized'
         '403':
           $ref: '#/components/responses/V4WriteDisabled'
+  /v4/citycodes/{citycode}/locations/{locationid}/occupation:
+    post:
+      summary: Bezettingsgetal voor alle secties van een stalling
+      description: >
+        Eén aanroep voor de hele stalling. `data` is een lijst. Elk item heeft `sectionid` en `occupation`.
+        Dezelfde velden als het bezettingsgetal per sectie: `transactiondate`, `capacity`, `checkins`, `checkouts`, `intervalinminutes`.
+        De aanroep is een momentopname. `transactiondate` is het meetmoment. Weggelaten betekent nu. Een gevulde `transactiondate` eindigt op Z of een offset ±UU:MM.
+        De historie bewaart kwartieren van 15 minuten.
+        `capacity` is optioneel: de huidige capaciteit zoals bekend bij de aanleveraar. Weggelaten neemt VeiligStallen de ingestelde sectiecapaciteit over. De waarde houdt de historische capaciteit bij voor bezettingsberekeningen. Stuur de capaciteit mee als die bekend is.
+        `bikes` en `managedtransactions` horen niet in deze lijst; die blijven op de aanroep per sectie.
+        De hele lijst wordt eerst gecontroleerd. Een onbekende sectie, een sectie die twee keer voorkomt, of een item zonder `occupation` schrijft niets. Bij afkeuring noemt `message` elke sectie en de reden, en staat dezelfde lijst in `rejected`.
+        Maximaal 100 secties. Het antwoord bevat `ids` in dezelfde volgorde als de lijst.
+        Zelfde recht als het bezettingsgetal: `operator` of `dataprovider.type2`.
+      tags:
+      - FMS
+      parameters:
+      - $ref: '#/components/parameters/V4Citycode'
+      - $ref: '#/components/parameters/V4Locationid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/LocationOccupationItem'
+      responses:
+        '200':
+          description: Resultaat. `ids` zijn de opgeslagen bezettingsregels, in de volgorde van `data`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          $ref: '#/components/responses/V4BadRequest'
+        '401':
+          $ref: '#/components/responses/V4Unauthorized'
+        '403':
+          $ref: '#/components/responses/V4WriteDisabled'
   /v4/citycodes/{citycode}/locations/{locationid}/sections/{sectionid}/occupation:
     post:
       summary: Sectorcontrole vastleggen en/of bezetting doorgeven
       description: >
         data.bikes wordt opgeslagen als controlemoment en maakt geen transacties.
         Afwijkingen gaan mee in data.managedtransactions (maximaal 2500).
-        data.occupation wordt opgeslagen met de inlognaam als bron. Het schermgetal verandert alleen als die inlognaam de gekozen bron bezettingsdata is.
+        data.occupation is een momentopname en wordt opgeslagen met de inlognaam als bron. De historie bewaart kwartieren van 15 minuten. Het schermgetal verandert alleen als die inlognaam de gekozen bron bezettingsdata is.
         Het antwoord bevat opentransactionids: de externaltransactionid's van bezoeken
         die in deze sectie nog open staan, inclusief berichten die al in de wachtrij
         staan en nog niet verwerkt zijn. VeiligStallen sluit die bezoeken niet.
@@ -1267,9 +1321,30 @@ components:
           type: array
           items:
             type: integer
-          description: Wachtrij-IDs bij batch managedtransactions
+          description: Wachtrij-IDs bij batch managedtransactions, of de opgeslagen bezettingsregels bij POST …/locations/{locationid}/occupation
         subscriptionid:
           type: integer
+        rejected:
+          type: array
+          description: >
+            Aanwezig als een lijst is afgekeurd. Eén regel per afgekeurd item, met de reden.
+            Niets uit die aanroep is opgeslagen.
+          items:
+            type: object
+            required:
+            - index
+            - message
+            properties:
+              index:
+                type: integer
+                description: Positie in de aangeleverde lijst, vanaf 1.
+              id:
+                type: string
+                nullable: true
+                description: sectionid of externaltransactionid, als die bekend is.
+              message:
+                type: string
+                description: Waarom dit item is afgekeurd.
         opentransactionids:
           type: array
           items:
@@ -1431,6 +1506,32 @@ components:
           type: string
         actionid:
           type: integer
+    LocationOccupationItem:
+      type: object
+      required:
+      - sectionid
+      - occupation
+      properties:
+        sectionid:
+          type: string
+          description: Sectie van deze stalling.
+        occupation:
+          type: integer
+          description: Bezettingsgetal van deze sectie.
+        transactiondate:
+          type: string
+          format: date-time
+          description: Tijdstip van de bezetting. Verplicht een Z of een offset ±UU:MM. Weggelaten betekent nu.
+        capacity:
+          type: integer
+          description: Optioneel. De huidige capaciteit zoals bekend bij de aanleveraar. Weggelaten neemt VeiligStallen de ingestelde sectiecapaciteit over. Houdt de historische capaciteit bij voor bezettingsberekeningen. Stuur de capaciteit mee als die bekend is.
+        checkins:
+          type: integer
+        checkouts:
+          type: integer
+        intervalinminutes:
+          type: integer
+          description: Optioneel. De aanroep is een momentopname. De historie gebruikt kwartieren van 15 minuten.
     V3OccupationData:
       type: object
       properties:
@@ -1455,6 +1556,9 @@ components:
                 description: Zelfde vorm als het tijdstip van de controle. Verplicht een Z of een offset zodra het veld is gevuld.
         occupation:
           type: integer
+        capacity:
+          type: integer
+          description: Optioneel. De huidige capaciteit zoals bekend bij de aanleveraar. Weggelaten neemt VeiligStallen de ingestelde sectiecapaciteit over. Houdt de historische capaciteit bij voor bezettingsberekeningen. Stuur de capaciteit mee als die bekend is.
         managedtransactions:
           type: array
           maxItems: 2500
@@ -1467,6 +1571,7 @@ components:
           type: integer
         intervalinminutes:
           type: integer
+          description: Optioneel. De aanroep is een momentopname. De historie gebruikt kwartieren van 15 minuten.
     V3BalanceEntry:
       type: object
       properties:

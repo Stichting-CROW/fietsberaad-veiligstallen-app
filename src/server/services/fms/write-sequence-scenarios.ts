@@ -10,8 +10,9 @@ import { processQueuesForPassPrefix } from "~/server/services/queue/processor";
 import { processLumiguidePath } from "~/server/services/bezettingsdata/update-bezettingsdata-service";
 import {
   fmsHttp,
+  occupationHistoryTimestamp,
+  occupationSnapshotTimestamp,
   occupationSourceForRun,
-  occupationTimestamp,
   v4LocationPath,
   type ApiWriteScenario,
   type ApiWriteTestContext,
@@ -28,15 +29,23 @@ function extId(ctx: ApiWriteTestContext, suffix: string): string {
   return `${ctx.passPrefix}mt_${suffix}`;
 }
 
-const OCC_INTERVAL_MINUTES = 1;
-
-/** The occupation row this run writes: reporting login as source, at the run's interval start. */
-function occRowWhere(ctx: ApiWriteTestContext) {
+/** Snapshot row in new_bezettingsdata_tmp for this run. */
+function occTmpWhere(ctx: ApiWriteTestContext) {
   return {
     bikeparkID: ctx.bikeparkID,
     sectionID: ctx.sectionID,
     source: occupationSourceForRun(ctx),
-    timestamp: occupationTimestamp(ctx.baseTime, OCC_INTERVAL_MINUTES),
+    timestamp: occupationSnapshotTimestamp(ctx.baseTime),
+  };
+}
+
+/** History row after the 15-minute rollup. */
+function occHistoryWhere(ctx: ApiWriteTestContext) {
+  return {
+    bikeparkID: ctx.bikeparkID,
+    sectionID: ctx.sectionID,
+    source: occupationSourceForRun(ctx),
+    timestamp: occupationHistoryTimestamp(ctx.baseTime),
   };
 }
 
@@ -78,7 +87,7 @@ async function postBike(ctx: ApiWriteTestContext, suffix: string): Promise<void>
     ctx,
     "POST",
     v4LocationPath(ctx, `/idcodes/0/${encodeURIComponent(ctx.pass(suffix))}/bike`),
-    { bikeid: `BC_${ctx.runId}_${suffix}`, biketypeid: 1 }
+    { bikeid: `BC_${ctx.runId}_${suffix}`, biketypeid: 1, transactiondate: ctx.baseTime.toISOString() }
   );
 }
 
@@ -221,8 +230,8 @@ async function teardownSequence(ctx: ApiWriteTestContext): Promise<void> {
   await prisma.new_wachtrij_sync.deleteMany({
     where: { bikeparkID: ctx.bikeparkID, transactionDate: { gte: ctx.baseTime } },
   });
-  await prisma.bezettingsdata.deleteMany({ where: occRowWhere(ctx) });
-  await prisma.new_bezettingsdata_tmp.deleteMany({ where: occRowWhere(ctx) });
+  await prisma.bezettingsdata.deleteMany({ where: occHistoryWhere(ctx) });
+  await prisma.new_bezettingsdata_tmp.deleteMany({ where: occTmpWhere(ctx) });
   await prisma.barcoderegister.deleteMany({ where: { Barcode: { startsWith: `BC_${ctx.runId}` } } });
 }
 
@@ -378,14 +387,13 @@ export const SEQUENCE_WRITE_SCENARIOS: ApiWriteScenario[] = [
           capacity: 40,
           checkins: 0,
           checkouts: 0,
-          intervalinminutes: OCC_INTERVAL_MINUTES,
         },
       });
       if (!res.ok || Number(res.body.status) !== 1) {
         throw new Error(`occupation failed: ${JSON.stringify(res.body)}`);
       }
       const tmp = await prisma.new_bezettingsdata_tmp.findFirst({
-        where: occRowWhere(ctx),
+        where: occTmpWhere(ctx),
         orderBy: { ID: "desc" },
       });
       const tmpId = tmp?.ID ?? Number(res.body.id);
@@ -394,11 +402,11 @@ export const SEQUENCE_WRITE_SCENARIOS: ApiWriteScenario[] = [
     },
     assert: async (ctx) => {
       const row = await prisma.bezettingsdata.findFirst({
-        where: occRowWhere(ctx),
+        where: occHistoryWhere(ctx),
         orderBy: { ID: "desc" },
       });
       const tmpAfter = await prisma.new_bezettingsdata_tmp.findFirst({
-        where: occRowWhere(ctx),
+        where: occTmpWhere(ctx),
       });
       return [
         ok(

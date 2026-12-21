@@ -82,6 +82,42 @@ function toDecimal(val: number | string | undefined): number | null {
 
 /** Next.js FMS host always enqueues `new_wachtrij_*` (ColdFusion keeps `wachtrij_*`). */
 
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error != null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "P2002"
+  );
+}
+
+async function existingBikeQueueId(where: {
+  transactionDate: Date;
+  bikeparkID: string;
+  passID: string;
+  barcode: string;
+}): Promise<number | null> {
+  const existing = await prisma.new_wachtrij_pasids.findFirst({
+    where,
+    select: { ID: true },
+  });
+  return existing?.ID ?? null;
+}
+
+async function existingSaldoQueueId(where: {
+  bikeparkID: string;
+  passID: string;
+  transactionDate: Date;
+  paymentTypeID: number;
+  amount: number;
+}): Promise<number | null> {
+  const existing = await prisma.new_wachtrij_betalingen.findFirst({
+    where,
+    select: { ID: true },
+  });
+  return existing?.ID ?? null;
+}
+
 export async function addBikeToWachtrij(
   bikeparkID: string,
   bike: BikeInput
@@ -100,18 +136,23 @@ export async function addBikeToWachtrij(
     biketypeID: bike.biketypeID ?? null,
     bike: bikeJson,
   };
-  const existing = await prisma.new_wachtrij_pasids.findFirst({
-    where: {
-      transactionDate,
-      bikeparkID,
-      passID: bike.passID,
-      barcode: bike.barcode,
-    },
-    select: { ID: true },
-  });
-  if (existing) return { id: existing.ID };
-  const row = await prisma.new_wachtrij_pasids.create({ data });
-  return { id: row.ID };
+  const key = {
+    transactionDate,
+    bikeparkID,
+    passID: bike.passID,
+    barcode: bike.barcode,
+  };
+  const existingId = await existingBikeQueueId(key);
+  if (existingId != null) return { id: existingId };
+  try {
+    const row = await prisma.new_wachtrij_pasids.create({ data });
+    return { id: row.ID };
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    const racedId = await existingBikeQueueId(key);
+    if (racedId != null) return { id: racedId };
+    throw error;
+  }
 }
 
 // FUTURE REFERENCE — DO NOT DELETE (In/Uit / ColdFusion parity).
@@ -187,19 +228,24 @@ export async function addSaldoToWachtrij(
     paymentTypeID,
     amount,
   };
-  const existing = await prisma.new_wachtrij_betalingen.findFirst({
-    where: {
-      bikeparkID,
-      passID,
-      transactionDate,
-      paymentTypeID,
-      amount,
-    },
-    select: { ID: true },
-  });
-  if (existing) return { id: existing.ID };
-  const row = await prisma.new_wachtrij_betalingen.create({ data });
-  return { id: row.ID };
+  const key = {
+    bikeparkID,
+    passID,
+    transactionDate,
+    paymentTypeID,
+    amount,
+  };
+  const existingId = await existingSaldoQueueId(key);
+  if (existingId != null) return { id: existingId };
+  try {
+    const row = await prisma.new_wachtrij_betalingen.create({ data });
+    return { id: row.ID };
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    const racedId = await existingSaldoQueueId(key);
+    if (racedId != null) return { id: racedId };
+    throw error;
+  }
 }
 
 export type ManagedTransactionPayload = Record<string, unknown>;
