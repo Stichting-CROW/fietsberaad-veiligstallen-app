@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   MAX_LOCATION_OCCUPATION_ITEMS,
   prepareLocationOccupationBatch,
+  resolveLocationOccupationForStalling,
   unknownSectionIds,
 } from "./location-occupation";
 
@@ -160,5 +161,59 @@ describe("unknownSectionIds", () => {
 
   it("returns nothing when every section belongs to the stalling", () => {
     assert.deepEqual(unknownSectionIds(["3500_004_1", "3500_004_2"], ["3500_004_2", "3500_004_1"]), []);
+  });
+});
+
+describe("resolveLocationOccupationForStalling", () => {
+  it("accepts a successful list of two real sections and keeps their order", () => {
+    const prepared = resolveLocationOccupationForStalling(
+      "9933_008",
+      {
+        data: [
+          {
+            sectionid: "9933_008_1",
+            occupation: 12,
+            transactiondate: instant,
+            capacity: 50,
+            checkins: 0,
+            checkouts: 0,
+          },
+          {
+            sectionid: "9933_008_2",
+            occupation: 3,
+            transactiondate: instant,
+            capacity: 5,
+            checkins: 1,
+            checkouts: 0,
+          },
+        ],
+      },
+      ["9933_008_1", "9933_008_2", "9933_008_3"]
+    );
+
+    assert.deepEqual(
+      prepared.map((item) => item.sectionid),
+      ["9933_008_1", "9933_008_2"]
+    );
+    assert.equal(prepared[0]?.data.occupation, 12);
+    assert.equal(prepared[1]?.data.occupation, 3);
+    assert.equal(prepared[1]?.data.capacity, 5);
+  });
+
+  it("refuses the whole list when one of the two sections is not on this stalling", () => {
+    assert.throws(
+      () =>
+        resolveLocationOccupationForStalling(
+          "9933_008",
+          {
+            data: [
+              { sectionid: "9933_008_1", occupation: 1 },
+              { sectionid: "9933_001_1", occupation: 1 },
+            ],
+          },
+          ["9933_008_1", "9933_008_2"]
+        ),
+      /Sectie 9933_001_1 afgekeurd: onbekend voor stalling 9933_008/
+    );
   });
 });

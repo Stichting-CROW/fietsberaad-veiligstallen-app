@@ -898,14 +898,22 @@ export async function putManagedTransactionsBatch(
     { dateModified: now }
   );
 
-  await bookManagedVisitFees(
-    feeDb(tx),
-    visits.flatMap((item) => {
-      const transactionID = transactionIdOf(item);
-      if (typeof transactionID !== "number" || !item.parked) return [];
-      return [feeVisitFromRow(item.rowData, transactionID, item.parked.siteID, item.parked.pastype, item.money)];
-    })
-  );
+  const bookedOk = new Set(ok);
+  for (const item of visits) {
+    const transactionID = transactionIdOf(item);
+    if (typeof transactionID !== "number" || !item.parked) continue;
+    try {
+      await bookManagedVisitFees(feeDb(tx), [
+        feeVisitFromRow(item.rowData, transactionID, item.parked.siteID, item.parked.pastype, item.money),
+      ]);
+    } catch (error) {
+      bookedOk.delete(item.queueID);
+      failed.push({
+        queueID: item.queueID,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
-  return { ok, failed };
+  return { ok: [...bookedOk], failed };
 }

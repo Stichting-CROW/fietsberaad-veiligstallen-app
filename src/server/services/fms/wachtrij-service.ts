@@ -3,8 +3,10 @@
  * Records are processed by the Next.js queue processor.
  */
 
+import { createHash } from "node:crypto";
 import { prisma } from "~/server/db";
-import { parseApiInstant } from "./api-datetime";
+import { parseApiInstant, wholeSecond } from "./api-datetime";
+import { isPrismaUniqueConstraintError } from "~/server/prisma-unique";
 import {
   isFmsOccupationSource,
   managedOccupationDeltas,
@@ -67,12 +69,12 @@ type SyncInput = {
  */
 function wachtrijTransactionDate(explicit?: string): Date {
   if (explicit) return parseDate(explicit);
-  return new Date(Date.now() - 2000);
+  return wholeSecond(new Date(Date.now() - 2000));
 }
 
 function parseDate(val: string | undefined): Date {
   if (!val) return wachtrijTransactionDate();
-  return parseApiInstant(val);
+  return wholeSecond(parseApiInstant(val));
 }
 
 function toDecimal(val: number | string | undefined): number | null {
@@ -83,12 +85,7 @@ function toDecimal(val: number | string | undefined): number | null {
 /** Next.js FMS host always enqueues `new_wachtrij_*` (ColdFusion keeps `wachtrij_*`). */
 
 function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error != null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "P2002"
-  );
+  return isPrismaUniqueConstraintError(error);
 }
 
 async function existingBikeQueueId(where: {
@@ -250,6 +247,38 @@ export async function addSaldoToWachtrij(
 
 export type ManagedTransactionPayload = Record<string, unknown>;
 
+type OccupationDb = Pick<
+  typeof prisma,
+  "fietsenstallingen" | "fietsenstalling_sectie" | "new_wachtrij_managed_transacties" | "transacties"
+>;
+
+/** One chain per visit in this process, so concurrent posts of the same visit run in order. */
+const occupationTail = new Map<string, Promise<unknown>>();
+
+function enqueueExclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = occupationTail.get(key) ?? Promise.resolve();
+  const run = previous.then(work, work);
+  occupationTail.set(
+    key,
+    run.then(
+      () => undefined,
+      () => undefined
+    )
+  );
+  return run;
+}
+
+function occupationLockName(bikeparkID: string, externalTransactionID: string): string {
+  return `occ:${createHash("sha256").update(`${bikeparkID}\0${externalTransactionID}`).digest("hex").slice(0, 40)}`;
+}
+
+function mysqlScalar(rows: unknown): number | null {
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row || typeof row !== "object") return null;
+  const value = Object.values(row as Record<string, unknown>)[0];
+  return value == null ? null : Number(value);
+}
+
 export async function addManagedTransactionToWachtrij(
   bikeparkID: string,
   sectionID: string,
@@ -268,19 +297,39 @@ export async function addManagedTransactionToWachtrij(
     externalTransactionID,
     payload,
   };
-  const row = await prisma.new_wachtrij_managed_transacties.create({ data });
-  try {
-    await applyManagedOccupation({
-      bikeparkID,
-      sectionID,
-      managed,
-      externalTransactionID,
-      queueId: row.ID,
-    });
-  } catch (e) {
-    console.warn("Managed transaction: bezetting niet bijgewerkt", e);
-  }
-  return { id: row.ID };
+
+  return enqueueExclusive(`${bikeparkID}:${externalTransactionID}`, () =>
+    prisma.$transaction(
+      async (tx) => {
+        const lockName = occupationLockName(bikeparkID, externalTransactionID);
+        const locked = mysqlScalar(await tx.$queryRaw`SELECT GET_LOCK(${lockName}, 15) AS v`);
+        if (locked !== 1) {
+          throw new Error("bezettingslock niet verkregen");
+        }
+        try {
+          const row = await tx.new_wachtrij_managed_transacties.create({ data });
+          try {
+            await applyManagedOccupation(
+              {
+                bikeparkID,
+                sectionID,
+                managed,
+                externalTransactionID,
+                queueId: row.ID,
+              },
+              tx
+            );
+          } catch (e) {
+            console.warn("Managed transaction: bezetting niet bijgewerkt", e);
+          }
+          return { id: row.ID };
+        } finally {
+          await tx.$queryRaw`SELECT RELEASE_LOCK(${lockName})`;
+        }
+      },
+      { timeout: 20_000, isolationLevel: "ReadCommitted" }
+    )
+  );
 }
 
 /**
@@ -293,21 +342,24 @@ export async function addManagedTransactionToWachtrij(
  * external id (lower ID), else the transacties row, so a resend of the same
  * state moves nothing.
  */
-async function applyManagedOccupation(input: {
-  bikeparkID: string;
-  sectionID: string;
-  managed: ManagedTransactionPayload;
-  externalTransactionID: string;
-  queueId: number;
-}): Promise<void> {
-  const stalling = await prisma.fietsenstallingen.findFirst({
+async function applyManagedOccupation(
+  input: {
+    bikeparkID: string;
+    sectionID: string;
+    managed: ManagedTransactionPayload;
+    externalTransactionID: string;
+    queueId: number;
+  },
+  db: OccupationDb = prisma
+): Promise<void> {
+  const stalling = await db.fietsenstallingen.findFirst({
     where: { StallingsID: input.bikeparkID },
     select: { BronBezettingsdata: true },
   });
   if (!isFmsOccupationSource(stalling?.BronBezettingsdata)) return;
 
   const after = managedVisitFromPayload(input.managed, input.sectionID);
-  const before = await managedVisitBefore(input);
+  const before = await managedVisitBefore(input, db);
   const deltas = managedOccupationDeltas(before, after);
 
   for (const [sectionID, delta] of deltas) {
@@ -316,13 +368,13 @@ async function applyManagedOccupation(input: {
       fietsenstalling: { StallingsID: input.bikeparkID },
     };
     if (delta > 0) {
-      await prisma.fietsenstalling_sectie.updateMany({
+      await db.fietsenstalling_sectie.updateMany({
         where,
         data: { Bezetting: { increment: delta } },
       });
     } else {
       for (let i = 0; i < -delta; i++) {
-        await prisma.fietsenstalling_sectie.updateMany({
+        await db.fietsenstalling_sectie.updateMany({
           where: { ...where, Bezetting: { gt: 0 } },
           data: { Bezetting: { decrement: 1 } },
         });
@@ -331,13 +383,16 @@ async function applyManagedOccupation(input: {
   }
 }
 
-async function managedVisitBefore(input: {
-  bikeparkID: string;
-  sectionID: string;
-  externalTransactionID: string;
-  queueId: number;
-}): Promise<ManagedVisitState | null> {
-  const priorQueue = await prisma.new_wachtrij_managed_transacties.findFirst({
+async function managedVisitBefore(
+  input: {
+    bikeparkID: string;
+    sectionID: string;
+    externalTransactionID: string;
+    queueId: number;
+  },
+  db: OccupationDb
+): Promise<ManagedVisitState | null> {
+  const priorQueue = await db.new_wachtrij_managed_transacties.findFirst({
     where: {
       bikeparkID: input.bikeparkID,
       externalTransactionID: input.externalTransactionID,
@@ -351,7 +406,7 @@ async function managedVisitBefore(input: {
     if (payload) return managedVisitFromPayload(payload, input.sectionID);
   }
 
-  const existingTx = await prisma.transacties.findFirst({
+  const existingTx = await db.transacties.findFirst({
     where: {
       FietsenstallingID: input.bikeparkID,
       ExternalTransactionID: input.externalTransactionID,

@@ -78,4 +78,84 @@ describe("wachtrij duplicate posts", () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.ID, results[0]?.id);
   });
+
+  it("returns the same bike queue id for a resend with milliseconds", async () => {
+    const passID = `${passPrefix}M`;
+    const bike = { passID, barcode: `${passPrefix}MF`, biketypeID: 1, transactionDate: "2037-06-01T00:00:01.450Z" };
+    const first = await addBikeToWachtrij(bikeparkID, bike);
+    const second = await addBikeToWachtrij(bikeparkID, bike);
+    assert.equal(second.id, first.id);
+  });
+
+  it("returns the same bike queue id for concurrent posts with milliseconds past the half second", async () => {
+    const passID = `${passPrefix}H`;
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        addBikeToWachtrij(bikeparkID, {
+          passID,
+          barcode: `${passPrefix}HF`,
+          biketypeID: 1,
+          transactionDate: "2037-06-01T00:00:02.750Z",
+        })
+      )
+    );
+    assert.equal(new Set(results.map((row) => row.id)).size, 1);
+    const rows = await prisma.new_wachtrij_pasids.findMany({ where: { bikeparkID, passID } });
+    assert.equal(rows.length, 1);
+  });
+
+  it("treats two instants within one second as the same bike registration", async () => {
+    const passID = `${passPrefix}W`;
+    const bike = { passID, barcode: `${passPrefix}WF`, biketypeID: 1 };
+    const first = await addBikeToWachtrij(bikeparkID, { ...bike, transactionDate: "2037-06-01T00:00:03.300Z" });
+    const second = await addBikeToWachtrij(bikeparkID, { ...bike, transactionDate: "2037-06-01T00:00:03.700Z" });
+    assert.equal(second.id, first.id);
+  });
+
+  it("treats the same instant with Z and with an offset as the same bike registration", async () => {
+    const passID = `${passPrefix}O`;
+    const bike = { passID, barcode: `${passPrefix}OF`, biketypeID: 1 };
+    const first = await addBikeToWachtrij(bikeparkID, { ...bike, transactionDate: "2037-06-01T00:00:04Z" });
+    const second = await addBikeToWachtrij(bikeparkID, { ...bike, transactionDate: "2037-06-01T02:00:04+02:00" });
+    assert.equal(second.id, first.id);
+  });
+
+  it("returns the same saldo queue id for a resend with milliseconds", async () => {
+    const saldo = { passID: `${passPrefix}SM`, amount: 5, paymentTypeID: 1, transactionDate: "2037-06-01T00:00:05.450Z" };
+    const first = await addSaldoToWachtrij(bikeparkID, saldo);
+    const second = await addSaldoToWachtrij(bikeparkID, saldo);
+    assert.equal(second.id, first.id);
+  });
+
+  it("returns the same saldo queue id for concurrent posts with milliseconds past the half second", async () => {
+    const passID = `${passPrefix}SH`;
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        addSaldoToWachtrij(bikeparkID, { passID, amount: 5, paymentTypeID: 1, transactionDate: "2037-06-01T00:00:06.750Z" })
+      )
+    );
+    assert.equal(new Set(results.map((row) => row.id)).size, 1);
+    const rows = await prisma.new_wachtrij_betalingen.findMany({ where: { bikeparkID, passID } });
+    assert.equal(rows.length, 1);
+  });
+
+  it("keeps top-ups in the same second with another amount or payment type as their own rows", async () => {
+    const passID = `${passPrefix}SD`;
+    const base = { passID, transactionDate: "2037-06-01T00:00:07.000Z" };
+    const results = await Promise.all([
+      addSaldoToWachtrij(bikeparkID, { ...base, amount: 5, paymentTypeID: 1 }),
+      addSaldoToWachtrij(bikeparkID, { ...base, amount: 7, paymentTypeID: 1 }),
+      addSaldoToWachtrij(bikeparkID, { ...base, amount: 5, paymentTypeID: 2 }),
+    ]);
+    assert.equal(new Set(results.map((row) => row.id)).size, 3);
+  });
+
+  it("keeps the same top-up from two passes in the same second as their own rows", async () => {
+    const base = { amount: 5, paymentTypeID: 1, transactionDate: "2037-06-01T00:00:08.000Z" };
+    const [a, b] = await Promise.all([
+      addSaldoToWachtrij(bikeparkID, { ...base, passID: `${passPrefix}SA` }),
+      addSaldoToWachtrij(bikeparkID, { ...base, passID: `${passPrefix}SB` }),
+    ]);
+    assert.notEqual(a.id, b.id);
+  });
 });

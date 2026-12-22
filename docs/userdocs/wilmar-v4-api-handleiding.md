@@ -59,7 +59,7 @@ Migratieoverzicht: `{basis-URL}/test/fms-api-docs-migrate-v2` en `…/fms-api-do
 | `GET …/sections`, `…/subscriptiontypes`                      | zelfde                                  |
 | `GET /v2/REST/getJsonBikes/{id}`                             | `GET …/locations/{id}/bikes`            |
 | `POST …/managedtransactions`                                 | zelfde pad onder `/api/fms/v4`          |
-| `POST …/occupation`                                          | zelfde                                  |
+| `POST …/occupation`                                          | zelfde per sectie; daarnaast `POST …/locations/{id}/occupation` voor alle secties van de stalling |
 | `POST …/idcodes/{idtype}/{idcode}/bike`                      | zelfde (fiets registreren)              |
 | `POST …/idcodes/{idtype}/{idcode}/balance`                   | zelfde (saldo opwaarderen)              |
 | `GET …/idcodes/{idtype}/{idcode}/balance`, `GET …/balances`  | zelfde (saldo lezen)                    |
@@ -186,7 +186,9 @@ Writes gaan eerst in een wachtrij en worden kort daarna verwerkt. Even wachten v
 
 ## Bezetting en sectorcontrole
 
-`POST …/sections/9933_001_1/occupation` met `{ "data": { … } }`. `data.bikes` of `data.occupation` is verplicht. Alleen `data.managedtransactions` geeft 400.
+Er zijn twee aanroepen. Per sectie blijft `POST …/sections/9933_001_1/occupation` met `{ "data": { … } }`. `data.bikes` of `data.occupation` is verplicht. Alleen `data.managedtransactions` geeft 400.
+
+Als optie kan het bezettingsgetal van alle secties van de stalling in één keer: `POST …/locations/9933_001/occupation`. `data` is dan een lijst. Elk item heeft `sectionid` en `occupation`, plus dezelfde velden als het bezettingsgetal per sectie: `transactiondate`, `capacity`, `checkins` en `checkouts`. `transactiondate` mag weg; dan geldt het moment van ontvangst. Een gevuld tijdstip eindigt op `Z` of een offset. Maximaal 100 secties. De hele lijst wordt eerst gecontroleerd. Klopt één item niet, dan wordt niets opgeslagen en noemt `message` elke sectie en de reden. `bikes` en `managedtransactions` horen niet in deze lijst; die blijven op de aanroep per sectie. Het antwoord bevat `ids` in dezelfde volgorde als `data`. Zelfde recht als het bezettingsgetal: `operator` of `dataprovider.type2`.
 
 - `data.bikes` — lijst van fietsen die bij een controle in de sectie stonden. Wordt opgeslagen als controlemoment en maakt zelf geen transacties. Het antwoord bevat `opentransactionids`: de `externaltransactionid`s van bezoeken die in deze sectie nog open staan, ook als de bijbehorende post nog in de wachtrij staat. Die lijst laat zien wanneer de lokale database en VeiligStallen niet meer dezelfde waarheid bevatten. Een id dat de stalling niet kent, bijvoorbeeld na een teruggezette backup, handelt de stalling alsnog af. VeiligStallen sluit die bezoeken niet. Een checkout stuur je zelf in `managedtransactions`, met dit id en jullie eigen tijden en bedragen. Een bezoek dat al gesloten is, komt niet terug op de lijst.
 - `data.managedtransactions` — afwijkingen bij die controle (max 2500). Alleen samen met `data.bikes` en/of `data.occupation`.

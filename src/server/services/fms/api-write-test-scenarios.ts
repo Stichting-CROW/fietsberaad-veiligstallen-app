@@ -45,6 +45,8 @@ export type ApiWriteTestContext = {
   unknownPassBalanceBefore?: number;
   /** Pass rows for that id before the top-up. */
   unknownPassRowsBefore?: number;
+  /** HTTP status and queue id of each post in a same-second resend. */
+  sameSecondResponses?: { status: number; ok: boolean; id: number | null }[];
   previousLockerUrl?: string | null;
   legacyGoneStatus?: { transactions: number; completed: number };
   lockerGoneStatus?: {

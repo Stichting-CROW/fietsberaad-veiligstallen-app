@@ -11,7 +11,9 @@
  */
 
 import { prisma } from "~/server/db";
+import { isPrismaUniqueConstraintError } from "~/server/prisma-unique";
 import { logFmsCall } from "./webservice-log";
+import { wholeSecond } from "./api-datetime";
 
 /** ColdFusion bezettingsdata_tmp.interval default: a report is a snapshot. */
 const SNAPSHOT_INTERVAL = 1;
@@ -75,9 +77,7 @@ export function occupationReportEffect(
 
 /** DATETIME columns keep whole seconds. */
 export function snapshotTimestamp(ts: Date): Date {
-  const copy = new Date(ts.getTime());
-  copy.setUTCMilliseconds(0);
-  return copy;
+  return wholeSecond(ts);
 }
 
 /**
@@ -144,19 +144,25 @@ export async function reportOccupationData(
     rawData: payload.rawData ? payload.rawData.substring(0, 65535) : undefined,
   };
 
-  const tmpRow = await prisma.new_bezettingsdata_tmp.upsert({
-    where: {
-      timestamp_interval_source_bikeparkID_sectionID: {
-        timestamp,
-        interval,
-        source,
-        bikeparkID,
-        sectionID,
-      },
+  const snapshotKey = {
+    timestamp_interval_source_bikeparkID_sectionID: {
+      timestamp,
+      interval,
+      source,
+      bikeparkID,
+      sectionID,
     },
-    create: createData,
-    update: updateData,
-  });
+  };
+  let tmpRow;
+  try {
+    tmpRow = await prisma.new_bezettingsdata_tmp.create({ data: createData });
+  } catch (error) {
+    if (!isPrismaUniqueConstraintError(error)) throw error;
+    tmpRow = await prisma.new_bezettingsdata_tmp.update({
+      where: snapshotKey,
+      data: updateData,
+    });
+  }
 
   const bron = section.fietsenstalling?.BronBezettingsdata ?? null;
   if (writesLiveOccupation(bron, source)) {

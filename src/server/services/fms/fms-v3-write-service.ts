@@ -9,7 +9,7 @@ import { takeOverSystemAccount } from "~/modules/citizen-accounts/service";
 import { addSubscription, resolveSubscriptionScan, subscribe } from "./subscription-service";
 import { isAllowedToUse, updateLocker } from "./fms-locker-service";
 import { reportOccupationData } from "./report-occupation-service";
-import { prepareLocationOccupationBatch, unknownSectionIds } from "./location-occupation";
+import { prepareLocationOccupationBatch, resolveLocationOccupationForStalling } from "./location-occupation";
 import { fmsWriteErrorMessage, RejectedItemsError, throwIfRejected, type RejectedItem } from "./rejected-items";
 import {
   addBikeToWachtrij,
@@ -737,29 +737,16 @@ export async function reportLocationOccupationV3(
   body: unknown,
   login: string
 ): Promise<FmsOkResult> {
-  const prepared = prepareLocationOccupationBatch(body);
+  const requested = prepareLocationOccupationBatch(body);
   const sections = await prisma.fietsenstalling_sectie.findMany({
     where: {
-      externalId: { in: prepared.map((item) => item.sectionid) },
+      externalId: { in: requested.map((item) => item.sectionid) },
       fietsenstalling: { StallingsID: locationid },
     },
     select: { externalId: true },
   });
   const known = sections.map((section) => section.externalId).filter((id): id is string => id != null);
-  const missing = unknownSectionIds(
-    prepared.map((item) => item.sectionid),
-    known
-  );
-  if (missing.length > 0) {
-    throw new RejectedItemsError(
-      "Sectie",
-      missing.map((sectionid) => ({
-        index: prepared.findIndex((item) => item.sectionid === sectionid) + 1,
-        id: sectionid,
-        message: `onbekend voor stalling ${locationid}`,
-      }))
-    );
-  }
+  const prepared = resolveLocationOccupationForStalling(locationid, body, known);
 
   const ids: number[] = [];
   for (const [index, item] of prepared.entries()) {

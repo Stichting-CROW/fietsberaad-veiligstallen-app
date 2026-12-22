@@ -324,7 +324,8 @@ export async function addSaldoObject(
   paymentTypeID: number,
   bikeparkID: string,
   siteID: string,
-  idtype: number | null = null
+  idtype: number | null = null,
+  betalingID: number | null = null
 ): Promise<void> {
   const accountsModel = prisma.accounts;
   const ftModel = prisma.financialtransactions;
@@ -359,6 +360,7 @@ export async function addSaldoObject(
       code: copy.code,
       description: copy.description,
       status: "ok",
+      ...(betalingID != null ? { betalingID } : {}),
       ...(copy.paidTo && party ? { paidToSiteID: party } : {}),
       ...(copy.paidBy && party ? { paidBySiteID: party } : {}),
       ...(copy.sourceTarget && party ? { sourceSiteID: party, targetSiteID: party } : {}),

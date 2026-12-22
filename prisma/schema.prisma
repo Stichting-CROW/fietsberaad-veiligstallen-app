@@ -863,12 +863,16 @@ model financialtransactions {
   transactionID       Int?
   /// VIRTUAL IFNULL(transactionID, 0). Prisma db push cannot create a generated column; docker repairs it after push. @ignore keeps the client from writing it.
   transactionKey      Int?      @ignore
+  /// Queue row in new_wachtrij_betalingen. Distinguishes two top-ups of one account in the same second.
+  betalingID          Int?
+  /// VIRTUAL IFNULL(betalingID, 0). Prisma db push cannot create a generated column; docker repairs it after push.
+  betalingKey         Int?      @ignore
   subscriptiontypeID  Int?
   subscriptionID      Int?
   reservationID       Int?
   dateCreated         DateTime  @default(now()) @db.Timestamp(0)
 
-  @@unique([accountID, transactionDate, amount, status, code, bikeparkID, transactionKey], map: "accountID_2_visit")
+  @@unique([accountID, transactionDate, amount, status, code, bikeparkID, transactionKey, betalingKey], map: "accountID_2_source")
   @@index([accountID], map: "accountID")
   @@index([code], map: "code")
   @@index([mollieTransactionID], map: "mollieTransactionID")

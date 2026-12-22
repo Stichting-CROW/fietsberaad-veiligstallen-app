@@ -44,6 +44,12 @@ function passIdScopeSql(scope: QueueProcessScope | undefined, column = "passID")
   return { sql: ` AND ${column} LIKE ?`, params: [`${scope.passIDPrefix}%`] };
 }
 
+type QueueTx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+async function inQueueTransaction<T>(work: (tx: QueueTx) => Promise<T>): Promise<T> {
+  return prisma.$transaction((tx) => work(tx), { timeout: QUEUE_PROCESSOR_TIMEOUT });
+}
+
 async function runProcessQueues(scope?: QueueProcessScope): Promise<ProcessQueuesResult> {
   const result: ProcessQueuesResult = {
     pasids: { processed: 0, errors: 0 },
@@ -53,16 +59,11 @@ async function runProcessQueues(scope?: QueueProcessScope): Promise<ProcessQueue
     occupation: { processed: 0, errors: 0 },
   };
 
-  return prisma.$transaction(
-    async (tx) => {
-      result.pasids = await processPasids(tx, scope);
-      result.managedTransacties = await processManagedTransacties(tx);
-      result.betalingen = await processBetalingen(tx, scope);
-      result.sync = await processSync(tx, scope);
-      return result;
-    },
-    { timeout: QUEUE_PROCESSOR_TIMEOUT }
-  );
+  result.pasids = await inQueueTransaction((tx) => processPasids(tx, scope));
+  result.managedTransacties = await processManagedTransactiesSafely(scope);
+  result.betalingen = await inQueueTransaction((tx) => processBetalingen(tx, scope));
+  result.sync = await inQueueTransaction((tx) => processSync(tx, scope));
+  return result;
 }
 
 function parsePastypeFromBike(bike: unknown): string {
@@ -104,7 +105,7 @@ export async function processQueuesForPassPrefix(
 }
 
 async function processPasids(
-  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  tx: QueueTx,
   scope?: QueueProcessScope
 ): Promise<{ processed: number; errors: number }> {
   const model = tx.new_wachtrij_pasids;
@@ -259,20 +260,131 @@ function parseManagedPayload(payload: string): ManagedTransactionInput {
   };
 }
 
+function managedIdScopeSql(scope: QueueProcessScope | undefined): { sql: string; params: unknown[] } {
+  return passIdScopeSql(scope, "externalTransactionID");
+}
+
+async function processManagedTransactiesSafely(
+  scope?: QueueProcessScope
+): Promise<{ processed: number; errors: number }> {
+  try {
+    await inQueueTransaction((tx) => processManagedTransacties(tx, scope));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[processQueues] managed batch failed, processing remaining rows one by one:", message);
+  }
+  return processManagedTransactiesOneByOne(scope);
+}
+
+async function processManagedRow(
+  tx: QueueTx,
+  row: { ID: number; bikeparkID: string; payload: string }
+): Promise<"ok" | "error"> {
+  const model = tx.new_wachtrij_managed_transacties;
+  let managed: ManagedTransactionInput;
+  try {
+    managed = parseManagedPayload(row.payload);
+  } catch (e) {
+    await model.update({
+      where: { ID: row.ID },
+      data: {
+        processed: PROCESSED.ERROR,
+        processDate: new Date(),
+        error: e instanceof Error ? e.message : String(e),
+      },
+    });
+    return "error";
+  }
+  const sectionID = managed.sectionid_checkin ?? managed.sectionid ?? "";
+  if (!sectionID) {
+    await model.update({
+      where: { ID: row.ID },
+      data: { processed: PROCESSED.ERROR, processDate: new Date(), error: "sectionid ontbreekt in payload" },
+    });
+    return "error";
+  }
+  const bikeparks = await loadBikeparksByStallingsID([row.bikeparkID]);
+  const sections = await loadSectionsByExternalID([sectionID, managed.sectionid_out ?? ""]);
+  const { ok, failed } = await putManagedTransactionsBatch(tx, [
+    { queueID: row.ID, input: { bikeparkID: row.bikeparkID, sectionID, managed, bikeparks, sections } },
+  ]);
+  if (failed[0]) {
+    await model.update({
+      where: { ID: row.ID },
+      data: { processed: PROCESSED.ERROR, processDate: new Date(), error: failed[0].error },
+    });
+    return "error";
+  }
+  if (ok.length > 0) {
+    await model.update({
+      where: { ID: row.ID },
+      data: { processed: PROCESSED.SUCCESS, processDate: new Date() },
+    });
+    return "ok";
+  }
+  return "error";
+}
+
+async function processManagedTransactiesOneByOne(
+  scope?: QueueProcessScope
+): Promise<{ processed: number; errors: number }> {
+  const rows = await prisma.new_wachtrij_managed_transacties.findMany({
+    where: {
+      processed: { in: [PROCESSED.WAITING, PROCESSED.ISOLATED, PROCESSED.LOCKED] },
+      ...(scope?.passIDPrefix ? { externalTransactionID: { startsWith: scope.passIDPrefix } } : {}),
+    },
+    orderBy: { dateCreated: "asc" },
+    take: LIMIT_MANAGED,
+  });
+  let processed = 0;
+  let errors = 0;
+  for (const row of rows) {
+    try {
+      const result = await inQueueTransaction(async (tx) => {
+        const claimed = await tx.new_wachtrij_managed_transacties.updateMany({
+          where: {
+            ID: row.ID,
+            processed: { in: [PROCESSED.WAITING, PROCESSED.ISOLATED, PROCESSED.LOCKED] },
+          },
+          data: { processed: PROCESSED.LOCKED },
+        });
+        if (claimed.count === 0) return "skip" as const;
+        return processManagedRow(tx, row);
+      });
+      if (result === "ok") processed++;
+      if (result === "error") errors++;
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      await prisma.new_wachtrij_managed_transacties.update({
+        where: { ID: row.ID },
+        data: { processed: PROCESSED.ERROR, processDate: new Date(), error: errMsg.slice(0, 65000) },
+      });
+      errors++;
+    }
+  }
+  return { processed, errors };
+}
+
 async function processManagedTransacties(
-  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
+  tx: QueueTx,
+  scope?: QueueProcessScope
 ): Promise<{ processed: number; errors: number }> {
   const model = tx.new_wachtrij_managed_transacties;
+  const idScope = managedIdScopeSql(scope);
 
   await (tx as { $executeRawUnsafe: (query: string, ...values: unknown[]) => Promise<unknown> }).$executeRawUnsafe(
-    `UPDATE new_wachtrij_managed_transacties SET processed = ? WHERE processed = ? ORDER BY dateCreated ASC LIMIT ?`,
+    `UPDATE new_wachtrij_managed_transacties SET processed = ? WHERE processed = ?${idScope.sql} ORDER BY dateCreated ASC LIMIT ?`,
     PROCESSED.ISOLATED,
     PROCESSED.WAITING,
+    ...idScope.params,
     LIMIT_MANAGED
   );
 
   const rows = await model.findMany({
-    where: { processed: PROCESSED.ISOLATED },
+    where: {
+      processed: PROCESSED.ISOLATED,
+      ...(scope?.passIDPrefix ? { externalTransactionID: { startsWith: scope.passIDPrefix } } : {}),
+    },
     orderBy: { dateCreated: "asc" },
   });
   if (rows.length === 0) return { processed: 0, errors: 0 };
@@ -341,7 +453,7 @@ async function processManagedTransacties(
 }
 
 async function processBetalingen(
-  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  tx: QueueTx,
   scope?: QueueProcessScope
 ): Promise<{ processed: number; errors: number }> {
   const model = tx.new_wachtrij_betalingen;
@@ -390,7 +502,8 @@ async function processBetalingen(
         row.paymentTypeID,
         row.bikeparkID,
         bikepark.SiteID,
-        row.idtype
+        row.idtype,
+        row.ID
       );
 
       await model.update({
@@ -416,10 +529,7 @@ async function processBetalingen(
  * controle report. It does not open or close transacties; those arrive as
  * managedtransactions on the same occupation call.
  */
-async function processSync(
-  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
-  scope?: QueueProcessScope
-): Promise<{ processed: number; errors: number }> {
+async function processSync(tx: QueueTx, scope?: QueueProcessScope): Promise<{ processed: number; errors: number }> {
   const model = tx.new_wachtrij_sync;
 
   const syncBikeparkSql = scope?.syncBikeparkID ? " AND bikeparkID = ?" : "";

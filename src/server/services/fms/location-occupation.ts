@@ -1,5 +1,5 @@
 import { parseApiInstant } from "./api-datetime";
-import { throwIfRejected, type RejectedItem } from "./rejected-items";
+import { RejectedItemsError, throwIfRejected, type RejectedItem } from "./rejected-items";
 
 /** Max sections in one POST …/locations/{locationid}/occupation. */
 export const MAX_LOCATION_OCCUPATION_ITEMS = 100;
@@ -123,4 +123,31 @@ export function prepareLocationOccupationBatch(body: unknown): LocationOccupatio
 export function unknownSectionIds(requested: string[], known: Iterable<string>): string[] {
   const knownSet = new Set(known);
   return requested.filter((sectionid) => !knownSet.has(sectionid));
+}
+
+/**
+ * Validate a whole-stalling occupation list and that every section belongs to this stalling.
+ * Two or more known sections stay in request order. Nothing is written here.
+ */
+export function resolveLocationOccupationForStalling(
+  locationid: string,
+  body: unknown,
+  knownSectionIds: Iterable<string>
+): LocationOccupationItem[] {
+  const prepared = prepareLocationOccupationBatch(body);
+  const missing = unknownSectionIds(
+    prepared.map((item) => item.sectionid),
+    knownSectionIds
+  );
+  if (missing.length > 0) {
+    throw new RejectedItemsError(
+      "Sectie",
+      missing.map((sectionid) => ({
+        index: prepared.findIndex((item) => item.sectionid === sectionid) + 1,
+        id: sectionid,
+        message: `onbekend voor stalling ${locationid}`,
+      }))
+    );
+  }
+  return prepared;
 }

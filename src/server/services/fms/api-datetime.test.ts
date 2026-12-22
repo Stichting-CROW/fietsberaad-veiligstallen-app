@@ -7,6 +7,7 @@ import {
   instantToDbDateTime,
   parseApiInstant,
   parseRequiredApiInstant,
+  wholeSecond,
 } from "./api-datetime";
 import { applyManagedCheckoutDefaults, validateManagedTransaction } from "../queue/managed-transaction-service";
 
@@ -79,4 +80,10 @@ test("a subscription midnight keeps its civil date in the offset", () => {
   const stored = instantToDbDateTime(parseApiInstant("2026-08-24T00:00:00+02:00"));
   assert.equal(formatApiOffset(stored), "2026-08-24T00:00:00+02:00");
   assert.equal(dbDateTimeToInstant(stored).toISOString(), "2026-08-23T22:00:00.000Z");
+});
+
+test("an instant is cut off to the second it falls in, not rounded", () => {
+  assert.equal(wholeSecond(parseApiInstant("2026-12-18T07:43:50.999Z")).toISOString(), "2026-12-18T07:43:50.000Z");
+  assert.equal(wholeSecond(parseApiInstant("2026-12-18T08:43:50.500+01:00")).toISOString(), "2026-12-18T07:43:50.000Z");
+  assert.equal(wholeSecond(parseApiInstant("2026-12-18T07:43:50Z")).toISOString(), "2026-12-18T07:43:50.000Z");
 });
