@@ -9,6 +9,8 @@ import { takeOverSystemAccount } from "~/modules/citizen-accounts/service";
 import { addSubscription, resolveSubscriptionScan, subscribe } from "./subscription-service";
 import { isAllowedToUse, updateLocker } from "./fms-locker-service";
 import { reportOccupationData } from "./report-occupation-service";
+import { prepareLocationOccupationBatch, resolveLocationOccupationForStalling } from "./location-occupation";
+import { fmsWriteErrorMessage, RejectedItemsError, throwIfRejected, type RejectedItem } from "./rejected-items";
 import {
   addBikeToWachtrij,
   addManagedTransactionToWachtrij,
@@ -24,7 +26,7 @@ import { assertLocationInCity } from "./fms-v3-protected-reads";
 import { passtype2integer, passtype2string } from "./fms-idtypes";
 import { loadOpenExternalTransactionIds } from "./open-transaction-ids";
 import { logFmsCall } from "./webservice-log";
-import { instantToDbDateTime, parseApiInstant, parseApiInstantOrNow } from "./api-datetime";
+import { instantToDbDateTime, parseApiInstant, parseApiInstantOrNow, parseRequiredApiInstant } from "./api-datetime";
 import {
   ARCHIEF_SOURCE_V3_COMPLETED,
   writeTransactiesArchiefFromManaged,
@@ -216,7 +218,7 @@ type PreparedManagedTransaction = {
   sectionid: string;
 };
 
-function prepareManagedBatch(
+export function prepareManagedBatch(
   managedRaws: Record<string, unknown>[],
   defaultSectionid: string,
   maxItems: number
@@ -228,19 +230,40 @@ function prepareManagedBatch(
     throw new Error(`max ${maxItems} managedtransactions per request`);
   }
 
-  const deduped = dedupeManagedTransactionsLastWins(managedRaws);
+  const rejected: RejectedItem[] = [];
+  const accepted: { raw: Record<string, unknown>; managed: ManagedTransactionInput }[] = [];
+
+  managedRaws.forEach((raw, index) => {
+    const position = index + 1;
+    if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
+      rejected.push({ index: position, id: null, message: "elk item moet een object zijn" });
+      return;
+    }
+    const record = raw as Record<string, unknown>;
+    const externalId = String(record.externaltransactionid ?? record.externalTransactionID ?? "").trim() || null;
+    try {
+      const managed = applyManagedCheckoutDefaults(mapV3ManagedTransaction(record));
+      validateManagedTransaction(managed);
+      accepted.push({ raw: record, managed });
+    } catch (error) {
+      rejected.push({
+        index: position,
+        id: externalId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+  throwIfRejected("Transactie", rejected);
+
+  const deduped = dedupeManagedTransactionsLastWins(accepted.map((item) => item.raw));
   if (deduped.length === 0) {
     throw new Error("managedtransactions mag niet leeg zijn");
   }
-  const prepared: PreparedManagedTransaction[] = [];
-
-  for (const raw of deduped) {
+  return deduped.map((raw) => {
     const managed = applyManagedCheckoutDefaults(mapV3ManagedTransaction(raw));
-    validateManagedTransaction(managed);
     const sectionid = String(managed.sectionid_checkin ?? raw.sectionid ?? defaultSectionid);
-    prepared.push({ raw, managed, sectionid });
-  }
-  return prepared;
+    return { raw, managed, sectionid };
+  });
 }
 
 async function enqueuePreparedManaged(
@@ -283,7 +306,18 @@ export async function uploadManagedTransactionV3(
   managedRaw: Record<string, unknown>
 ): Promise<FmsOkResult> {
   const managed = applyManagedCheckoutDefaults(mapV3ManagedTransaction(managedRaw));
-  validateManagedTransaction(managed);
+  try {
+    validateManagedTransaction(managed);
+  } catch (error) {
+    const externalId = managed.externaltransactionid.trim() || null;
+    throw new RejectedItemsError("Transactie", [
+      {
+        index: 1,
+        id: externalId,
+        message: error instanceof Error ? error.message : String(error),
+      },
+    ]);
+  }
 
   const result = await addManagedTransactionToWachtrij(
     locationid,
@@ -487,7 +521,7 @@ export async function addSaldoV3(
     idtype,
     amount,
     paymentTypeID: Number(body.paymenttypeid ?? body.paymentTypeID ?? 1),
-    transactionDate: parseApiInstantOrNow(body.transactiondate ?? body.transactionDate).toISOString(),
+    transactionDate: parseRequiredApiInstant(body.transactiondate ?? body.transactionDate).toISOString(),
   });
   void logFmsCall("addSaldo", locationid, `${idcode} amount=${amount} id=${result.id}`);
   return okResult({ id: result.id });
@@ -511,10 +545,7 @@ export async function saveBikeV3(
     RFID: body.RFID != null ? String(body.RFID) : undefined,
     RFIDBike: body.RFIDBike != null ? String(body.RFIDBike) : undefined,
     biketypeID: body.biketypeid != null ? Number(body.biketypeid) : undefined,
-    transactionDate:
-      body.transactiondate != null || body.transactionDate != null
-        ? parseApiInstant(body.transactiondate ?? body.transactionDate).toISOString()
-        : undefined,
+    transactionDate: parseRequiredApiInstant(body.transactiondate ?? body.transactionDate).toISOString(),
   });
   void logFmsCall("saveBike", locationid, `${idcode} bike=${barcode} id=${result.id}`);
   return okResult({ id: result.id });
@@ -684,19 +715,51 @@ export async function setOccupationV3(
   login: string
 ): Promise<FmsOkResult> {
   const transactionDate = parseDate(data.transactiondate ?? data.transactionDate);
-  const interval = Number(data.intervalinminutes ?? 15);
   const payload = {
     occupation: Number(data.occupation),
     timestamp: transactionDate,
-    capacity: data.capacity != null ? Number(data.capacity) : undefined,
+    capacity: data.capacity != null && data.capacity !== "" ? Number(data.capacity) : undefined,
     checkins: data.checkins != null ? Number(data.checkins) : undefined,
     checkouts: data.checkouts != null ? Number(data.checkouts) : undefined,
-    interval,
     source: login,
     rawData: JSON.stringify(data).slice(0, 255),
   };
   const result = await reportOccupationData(locationid, sectionid, payload);
   return okResult({ id: result.tmpId });
+}
+
+/**
+ * Occupation numbers for every section of one stalling.
+ * The list is validated, including that every section belongs to this stalling, before the first write.
+ */
+export async function reportLocationOccupationV3(
+  locationid: string,
+  body: unknown,
+  login: string
+): Promise<FmsOkResult> {
+  const requested = prepareLocationOccupationBatch(body);
+  const sections = await prisma.fietsenstalling_sectie.findMany({
+    where: {
+      externalId: { in: requested.map((item) => item.sectionid) },
+      fietsenstalling: { StallingsID: locationid },
+    },
+    select: { externalId: true },
+  });
+  const known = sections.map((section) => section.externalId).filter((id): id is string => id != null);
+  const prepared = resolveLocationOccupationForStalling(locationid, body, known);
+
+  const ids: number[] = [];
+  for (const [index, item] of prepared.entries()) {
+    try {
+      const result = await setOccupationV3(locationid, item.sectionid, item.data, login);
+      if (result.id != null) ids.push(result.id);
+    } catch (error) {
+      throw new RejectedItemsError("Sectie", [
+        { index: index + 1, id: item.sectionid, message: fmsWriteErrorMessage(error) },
+      ]);
+    }
+  }
+  return okResult({ ids });
 }
 
 function occupationManagedRaws(data: Record<string, unknown>): Record<string, unknown>[] | null {

@@ -5,15 +5,18 @@
  * fietsenstalling_sectie.Bezetting only when the login is the stalling's
  * BronBezettingsdata (ColdFusion reportOccupationData). A login that is not
  * the chosen source still fills the history, and a note goes to webservice_log.
- * ColdFusion keeps bezettingsdata_tmp. Next.js rollup copies new_* → bezettingsdata.
+ * ColdFusion keeps bezettingsdata_tmp. Next.js rollup turns snapshots into 15-minute bezettingsdata.
  *
  * Write path: docs/analyse-api/fms-write-paths.md.
  */
 
 import { prisma } from "~/server/db";
+import { isPrismaUniqueConstraintError } from "~/server/prisma-unique";
 import { logFmsCall } from "./webservice-log";
+import { wholeSecond } from "./api-datetime";
 
-const DEFAULT_INTERVAL = 15;
+/** ColdFusion bezettingsdata_tmp.interval default: a report is a snapshot. */
+const SNAPSHOT_INTERVAL = 1;
 export const OCCUPATION_SOURCE_WARNING_METHOD = "occupationSourceWarning";
 /** new_bezettingsdata_tmp.source and bezettingsdata.source are VarChar(25). */
 const SOURCE_MAX_LENGTH = 25;
@@ -29,6 +32,18 @@ export interface ReportOccupationPayload {
   /** FMS login that reported the number. */
   source: string;
   rawData?: string;
+}
+
+/** ColdFusion BikeparkSection.getCapacity(): sum of sectie_fietstype.Capaciteit. */
+export function sectionOccupationCapacity(
+  bikeTypes: readonly { Capaciteit: number | null }[]
+): number {
+  return bikeTypes.reduce((sum, row) => sum + (row.Capaciteit ?? 0), 0);
+}
+
+/** A reported capacity is kept. An omitted capacity uses the value configured on the section. */
+export function occupationCapacity(reported: number | undefined, sectionCapacity: number): number {
+  return reported ?? sectionCapacity;
 }
 
 /** ColdFusion compares the login with BronBezettingsdata case-insensitively. */
@@ -60,15 +75,15 @@ export function occupationReportEffect(
   };
 }
 
-/** Round timestamp down to interval start (e.g. 10:07 with interval 15 → 10:00). */
-function roundToIntervalStart(ts: Date, intervalMinutes: number): Date {
-  const ms = ts.getTime();
-  const intervalMs = intervalMinutes * 60 * 1000;
-  return new Date(Math.floor(ms / intervalMs) * intervalMs);
+/** DATETIME columns keep whole seconds. */
+export function snapshotTimestamp(ts: Date): Date {
+  return wholeSecond(ts);
 }
 
 /**
  * Report occupation data for a section. Writes to new_bezettingsdata_tmp and fietsenstalling_sectie.Bezetting.
+ * The row is a snapshot: timestamp and timestampStartInterval are the reported instant, interval is 1.
+ * The rollup turns snapshots into 15-minute history, as ColdFusion lumiguide.cfm does.
  */
 export async function reportOccupationData(
   bikeparkID: string,
@@ -76,8 +91,8 @@ export async function reportOccupationData(
   payload: ReportOccupationPayload
 ): Promise<{ ok: boolean; tmpId?: number }> {
   const rawTs = payload.timestamp ? new Date(payload.timestamp) : new Date();
-  const interval = payload.interval ?? DEFAULT_INTERVAL;
-  const timestamp = roundToIntervalStart(rawTs, interval);
+  const interval = payload.interval ?? SNAPSHOT_INTERVAL;
+  const timestamp = snapshotTimestamp(rawTs);
   const source = payload.source.trim().slice(0, SOURCE_MAX_LENGTH);
   if (!source) {
     throw new Error("Bron van de bezettingsdata ontbreekt");
@@ -90,12 +105,21 @@ export async function reportOccupationData(
         StallingsID: bikeparkID,
       },
     },
-    select: { sectieId: true, fietsenstalling: { select: { BronBezettingsdata: true } } },
+    select: {
+      sectieId: true,
+      fietsenstalling: { select: { BronBezettingsdata: true } },
+      secties_fietstype: { select: { Capaciteit: true } },
+    },
   });
 
   if (!section) {
     throw new Error(`Section ${sectionID} not found for bikepark ${bikeparkID}`);
   }
+
+  const capacity = occupationCapacity(
+    payload.capacity,
+    sectionOccupationCapacity(section.secties_fietstype)
+  );
 
   const createData = {
     timestamp,
@@ -105,7 +129,7 @@ export async function reportOccupationData(
     bikeparkID,
     sectionID,
     occupation: payload.occupation,
-    capacity: payload.capacity ?? null,
+    capacity,
     checkins: payload.checkins ?? null,
     checkouts: payload.checkouts ?? null,
     open: payload.open ?? null,
@@ -113,26 +137,32 @@ export async function reportOccupationData(
   };
   const updateData = {
     occupation: payload.occupation,
-    capacity: payload.capacity ?? undefined,
+    capacity,
     checkins: payload.checkins ?? undefined,
     checkouts: payload.checkouts ?? undefined,
     open: payload.open ?? undefined,
     rawData: payload.rawData ? payload.rawData.substring(0, 65535) : undefined,
   };
 
-  const tmpRow = await prisma.new_bezettingsdata_tmp.upsert({
-    where: {
-      timestamp_interval_source_bikeparkID_sectionID: {
-        timestamp,
-        interval,
-        source,
-        bikeparkID,
-        sectionID,
-      },
+  const snapshotKey = {
+    timestamp_interval_source_bikeparkID_sectionID: {
+      timestamp,
+      interval,
+      source,
+      bikeparkID,
+      sectionID,
     },
-    create: createData,
-    update: updateData,
-  });
+  };
+  let tmpRow;
+  try {
+    tmpRow = await prisma.new_bezettingsdata_tmp.create({ data: createData });
+  } catch (error) {
+    if (!isPrismaUniqueConstraintError(error)) throw error;
+    tmpRow = await prisma.new_bezettingsdata_tmp.update({
+      where: snapshotKey,
+      data: updateData,
+    });
+  }
 
   const bron = section.fietsenstalling?.BronBezettingsdata ?? null;
   if (writesLiveOccupation(bron, source)) {

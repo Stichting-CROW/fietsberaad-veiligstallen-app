@@ -24,6 +24,7 @@
     "test:privacy": "npx tsx --test src/server/privacy/retention-rules.test.ts src/server/privacy/retention-execute.sql.test.ts",
     "test:info-files": "npx tsx --test src/server/services/info-files/render.test.ts",
     "test:background": "npx tsx --test src/server/background/cron.test.ts src/server/background/internal-tick.test.ts src/server/background/registry.test.ts",
+    "test:fms-db": "npx tsx --test --test-concurrency=1 src/server/services/fms/wachtrij-service.test.ts src/server/services/queue/same-second-processing.test.ts src/server/services/queue/resend-processing.test.ts",
     "tick": "node --env-file-if-exists=.env scripts/tick.mjs",
     "test:e2e:displays": "playwright test --project=displays",
     "test:engine-parity": "tsx e2e/engine-parity/compare.ts",

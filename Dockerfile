@@ -38,9 +38,10 @@ COPY prisma ./prisma
 COPY package.json ./
 COPY docker/acceptance/seed-admin.mjs ./docker/acceptance/seed-admin.mjs
 COPY docker/acceptance/ensure-mysql-views.mjs ./docker/acceptance/ensure-mysql-views.mjs
+COPY docker/acceptance/ensure-financialtransactions-key.mjs ./docker/acceptance/ensure-financialtransactions-key.mjs
 COPY docker/acceptance/pre-db-push.mjs ./docker/acceptance/pre-db-push.mjs
 COPY prisma/sql ./prisma/sql
-CMD ["sh", "-c", "node docker/acceptance/pre-db-push.mjs && npx prisma db push --skip-generate --accept-data-loss && node docker/acceptance/ensure-mysql-views.mjs && node docker/acceptance/seed-admin.mjs"]
+CMD ["sh", "-c", "node docker/acceptance/pre-db-push.mjs && npx prisma db push --skip-generate --accept-data-loss && node docker/acceptance/ensure-financialtransactions-key.mjs && node docker/acceptance/ensure-mysql-views.mjs && node docker/acceptance/seed-admin.mjs"]
 
 FROM base AS runner
 WORKDIR /app

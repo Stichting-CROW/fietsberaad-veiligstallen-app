@@ -6,6 +6,8 @@ import {
   formatApiOffset,
   instantToDbDateTime,
   parseApiInstant,
+  parseRequiredApiInstant,
+  wholeSecond,
 } from "./api-datetime";
 import { applyManagedCheckoutDefaults, validateManagedTransaction } from "../queue/managed-transaction-service";
 
@@ -50,6 +52,15 @@ test("the autumn overlap keeps both instants as the same clock and a 60 minute d
   assert.equal(managed.stallingsduur, 60);
 });
 
+test("a missing transactiondate is rejected", () => {
+  assert.throws(() => parseRequiredApiInstant(undefined), /verplicht/);
+  assert.throws(() => parseRequiredApiInstant(""), /verplicht/);
+  assert.equal(
+    parseRequiredApiInstant("2026-08-24T08:00:00Z").toISOString(),
+    "2026-08-24T08:00:00.000Z"
+  );
+});
+
 test("a timestamp without a zone is rejected", () => {
   assert.throws(() => parseApiInstant("2026-08-24T10:00:00"), /Z/);
   assert.throws(() => parseApiInstant("2026-08-24 10:00:00"), /Z/);
@@ -69,4 +80,10 @@ test("a subscription midnight keeps its civil date in the offset", () => {
   const stored = instantToDbDateTime(parseApiInstant("2026-08-24T00:00:00+02:00"));
   assert.equal(formatApiOffset(stored), "2026-08-24T00:00:00+02:00");
   assert.equal(dbDateTimeToInstant(stored).toISOString(), "2026-08-23T22:00:00.000Z");
+});
+
+test("an instant is cut off to the second it falls in, not rounded", () => {
+  assert.equal(wholeSecond(parseApiInstant("2026-12-18T07:43:50.999Z")).toISOString(), "2026-12-18T07:43:50.000Z");
+  assert.equal(wholeSecond(parseApiInstant("2026-12-18T08:43:50.500+01:00")).toISOString(), "2026-12-18T07:43:50.000Z");
+  assert.equal(wholeSecond(parseApiInstant("2026-12-18T07:43:50Z")).toISOString(), "2026-12-18T07:43:50.000Z");
 });

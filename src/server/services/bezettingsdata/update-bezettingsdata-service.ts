@@ -1,7 +1,7 @@
 /**
  * Update bezettingsdata service – port of ColdFusion updateTableBezettingsdata.cfm.
  * Populates bezettingsdata from:
- * - Lumiguide: new_bezettingsdata_tmp → bezettingsdata (Next.js input; CF uses bezettingsdata_tmp)
+ * - Lumiguide: snapshots in new_bezettingsdata_tmp → 15-minute bezettingsdata (ColdFusion lumiguide.cfm)
  * - FMS: transacties → bezettingsdata (checkins/checkouts per 15-min interval, occupation backfill)
  * - updateCapacity: copy fietsenstalling_sectie.capaciteit into bezettingsdata where capacity is still NULL
  *
@@ -86,8 +86,91 @@ function generateIntervalTimestamps(dateStart: Date, dateEnd: Date): Date[] {
   return timestamps;
 }
 
+/** ColdFusion lumiguide.cfm stores history in quarters. DATETIME digits are UTC components. */
+export function quarterWindow(snapshot: Date): { start: Date; end: Date } {
+  const start = new Date(
+    Date.UTC(
+      snapshot.getUTCFullYear(),
+      snapshot.getUTCMonth(),
+      snapshot.getUTCDate(),
+      snapshot.getUTCHours(),
+      Math.floor(snapshot.getUTCMinutes() / INTERVAL_MINUTES) * INTERVAL_MINUTES,
+      0
+    )
+  );
+  return { start, end: new Date(start.getTime() + INTERVAL_MINUTES * 60 * 1000) };
+}
+
+export type OccupationSnapshot = {
+  timestamp: Date;
+  occupation: number | null;
+  checkins: number | null;
+  checkouts: number | null;
+  capacity: number | null;
+  brutoCapacity: number | null;
+  open: boolean | null;
+  source: string;
+  bikeparkID: string;
+  sectionID: string;
+  rawData: string | null;
+};
+
+export type OccupationQuarter = {
+  timestampStartInterval: Date;
+  timestamp: Date;
+  interval: number;
+  occupation: number | null;
+  checkins: number;
+  checkouts: number;
+  capacity: number | null;
+  brutoCapacity: number | null;
+  open: boolean | null;
+  source: string;
+  bikeparkID: string;
+  sectionID: string;
+  rawData: string | null;
+};
+
 /**
- * Process Lumiguide path: copy new_bezettingsdata_tmp → bezettingsdata,
+ * ColdFusion lumiguide.cfm: snapshots in one quarter become one history row.
+ * Occupation, capacity and open come from the last snapshot. Check-ins and check-outs are summed.
+ */
+export function aggregateSnapshotsToQuarters(rows: readonly OccupationSnapshot[]): OccupationQuarter[] {
+  const groups = new Map<string, OccupationSnapshot[]>();
+  for (const row of rows) {
+    const { start } = quarterWindow(row.timestamp);
+    const key = `${row.bikeparkID}\0${row.sectionID}\0${row.source}\0${start.toISOString()}`;
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+
+  const quarters: OccupationQuarter[] = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+    const last = list[list.length - 1]!;
+    const { start, end } = quarterWindow(last.timestamp);
+    quarters.push({
+      timestampStartInterval: start,
+      timestamp: end,
+      interval: INTERVAL_MINUTES,
+      occupation: last.occupation,
+      checkins: list.reduce((sum, row) => sum + (row.checkins ?? 0), 0),
+      checkouts: list.reduce((sum, row) => sum + (row.checkouts ?? 0), 0),
+      capacity: last.capacity,
+      brutoCapacity: last.brutoCapacity,
+      open: last.open,
+      source: last.source,
+      bikeparkID: last.bikeparkID,
+      sectionID: last.sectionID,
+      rawData: last.rawData,
+    });
+  }
+  return quarters;
+}
+
+/**
+ * Process Lumiguide path: snapshots in new_bezettingsdata_tmp → 15-minute bezettingsdata,
  * backfill occupation, delete processed tmp rows (scoped).
  */
 export async function processLumiguidePath(allowedBikeparkIDs: string[] | null): Promise<number> {
@@ -105,56 +188,81 @@ export async function processLumiguidePath(allowedBikeparkIDs: string[] | null):
       });
   if (tmpRows.length === 0) return 0;
 
-  let inserted = 0;
+  const snapshots: OccupationSnapshot[] = [];
   for (const row of tmpRows) {
     const ts = row.timestamp;
     const src = row.source ?? "Lumiguide";
     const bpId = row.bikeparkID;
     const secId = row.sectionID;
     if (!ts || !bpId || !secId) continue;
-    const tsStart = row.timestampStartInterval ?? ts;
-
-    const createData = {
-      timestampStartInterval: tsStart,
+    snapshots.push({
       timestamp: ts,
-      interval: row.interval,
+      occupation: row.occupation,
+      checkins: row.checkins,
+      checkouts: row.checkouts,
+      capacity: row.capacity,
+      brutoCapacity: row.brutoCapacity,
+      open: row.open,
       source: src,
       bikeparkID: bpId,
       sectionID: secId,
-      brutoCapacity: row.brutoCapacity,
-      capacity: row.capacity,
-      bulkreserveration: row.bulkreserveration ?? 0,
-      occupation: row.occupation,
-      checkins: row.checkins,
-      checkouts: row.checkouts,
-      open: row.open,
-      fillup: false,
       rawData: row.rawData ? row.rawData.substring(0, 255) : null,
-    };
-    const updateData = {
-      brutoCapacity: row.brutoCapacity,
-      capacity: row.capacity,
-      bulkreserveration: row.bulkreserveration ?? 0,
-      occupation: row.occupation,
-      checkins: row.checkins,
-      checkouts: row.checkouts,
-      open: row.open,
-      rawData: row.rawData ? row.rawData.substring(0, 255) : null,
-    };
+    });
+  }
+
+  let inserted = 0;
+  for (const quarter of aggregateSnapshotsToQuarters(snapshots)) {
+    const existing = await prisma.bezettingsdata.findUnique({
+      where: {
+        timestampStartInterval_timestamp_source_bikeparkID_sectionID: {
+          timestampStartInterval: quarter.timestampStartInterval,
+          timestamp: quarter.timestamp,
+          source: quarter.source,
+          bikeparkID: quarter.bikeparkID,
+          sectionID: quarter.sectionID,
+        },
+      },
+      select: { checkins: true, checkouts: true },
+    });
 
     await prisma.bezettingsdata.upsert({
-        where: {
-          timestampStartInterval_timestamp_source_bikeparkID_sectionID: {
-            timestampStartInterval: tsStart,
-            timestamp: ts,
-            source: src,
-            bikeparkID: bpId,
-            sectionID: secId,
-          },
+      where: {
+        timestampStartInterval_timestamp_source_bikeparkID_sectionID: {
+          timestampStartInterval: quarter.timestampStartInterval,
+          timestamp: quarter.timestamp,
+          source: quarter.source,
+          bikeparkID: quarter.bikeparkID,
+          sectionID: quarter.sectionID,
         },
-        create: createData,
-        update: updateData,
-      });
+      },
+      create: {
+        timestampStartInterval: quarter.timestampStartInterval,
+        timestamp: quarter.timestamp,
+        interval: quarter.interval,
+        source: quarter.source,
+        bikeparkID: quarter.bikeparkID,
+        sectionID: quarter.sectionID,
+        brutoCapacity: quarter.brutoCapacity,
+        capacity: quarter.capacity,
+        bulkreserveration: 0,
+        occupation: quarter.occupation,
+        checkins: quarter.checkins,
+        checkouts: quarter.checkouts,
+        open: quarter.open,
+        fillup: false,
+        rawData: quarter.rawData,
+      },
+      update: {
+        brutoCapacity: quarter.brutoCapacity,
+        capacity: quarter.capacity,
+        occupation: quarter.occupation,
+        checkins: (existing?.checkins ?? 0) + quarter.checkins,
+        checkouts: (existing?.checkouts ?? 0) + quarter.checkouts,
+        open: quarter.open,
+        fillup: false,
+        rawData: quarter.rawData,
+      },
+    });
     inserted++;
   }
 

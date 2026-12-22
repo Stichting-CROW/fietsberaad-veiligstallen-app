@@ -11,6 +11,7 @@ import { councilAccountFor, getBikepassByPassId } from "../queue/account-service
 import { passtype2string } from "./fms-idtypes";
 import { refreshAccountSaldos } from "../saldo/stallingstegoed";
 import { Prisma, accounts_account_type } from "~/generated/prisma-client";
+import { isPrismaUniqueConstraintError } from "~/server/prisma-unique";
 
 function shortUUID(): string {
   return randomUUID().replace(/-/g, "");
@@ -336,17 +337,24 @@ export async function subscribe(
     if (!accountID) {
       return { status: 0, message: "Subscription has no account to attach pass" };
     }
-    const bikepassID = shortUUID();
-    bikepass = await prisma.accounts_pasids.create({
-      data: {
-        ID: bikepassID,
-        AccountID: await councilAccountFor(prisma, accountID, bikepark.SiteID),
-        SiteID: bikepark.SiteID,
-        PasID: passID,
-        Pastype: pastype,
-        dateLastSubscriptionUpdate: new Date(),
-      },
-    });
+    try {
+      bikepass = await prisma.accounts_pasids.create({
+        data: {
+          ID: shortUUID(),
+          AccountID: await councilAccountFor(prisma, accountID, bikepark.SiteID),
+          SiteID: bikepark.SiteID,
+          PasID: passID,
+          Pastype: pastype,
+          dateLastSubscriptionUpdate: new Date(),
+        },
+      });
+    } catch (error) {
+      if (!isPrismaUniqueConstraintError(error)) throw error;
+      bikepass = await prisma.accounts_pasids.findFirst({
+        where: { PasID: passID, SiteID: bikepark.SiteID },
+      });
+      if (!bikepass) throw error;
+    }
   }
 
   await prisma.$transaction([

@@ -28,6 +28,19 @@ export function parseApiInstantOrNow(value: unknown): Date {
   return parseApiInstant(value);
 }
 
+/** Bike registration and balance top-up require the client's own timestamp. */
+export function parseRequiredApiInstant(value: unknown): Date {
+  if (value == null || String(value).trim() === "") {
+    throw new Error("transactiondate is verplicht");
+  }
+  return parseApiInstant(value);
+}
+
+/** DATETIME and TIMESTAMP(0) keep whole seconds and MySQL rounds fractions, so cut them off first. */
+export function wholeSecond(instant: Date): Date {
+  return new Date(Math.floor(instant.getTime() / 1000) * 1000);
+}
+
 /** Amsterdam wall-clock digits, stored as the UTC components Prisma writes to DATETIME. */
 export function instantToDbDateTime(instant: Date): Date {
   const wall = moment(instant).tz(APP_TZ);
